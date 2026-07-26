@@ -19,6 +19,7 @@ import com.guild.services.GuildService;
 import com.guild.comm.api.BungeeClientAPI;
 import com.guild.comm.api.CommAPI;
 import com.guild.core.gui.GUI;
+import com.guild.core.geyser.GeyserAPI;
 import com.guild.core.module.ModuleManager;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.ServerUtils;
@@ -115,8 +116,12 @@ public class GuildPlugin extends JavaPlugin {
             // 初始化 CommAPI 桥接器（生命周期由 GuildPlugin 自身管理）
             CommAPI.initialize(logger);
 
-            // 初始化 BungeeCord 客户端 API（跨服通信子服端）
-            BungeeClientAPI.initialize(logger);
+            // 初始化 BungeeCord 客户端 API（跨服通信子服端，注册 Plugin Messaging 通道）
+            BungeeClientAPI.initialize(this);
+
+            // 初始化 GeyserAPI（基岩版玩家检测，Geyser 未安装时静默降级）
+            GeyserAPI.initialize(logger);
+
             // 加载等级需求配置
             loadLevelRequirements();
 
@@ -195,6 +200,9 @@ public class GuildPlugin extends JavaPlugin {
             // 关闭 CommAPI 桥接器
             CommAPI.shutdown();
             BungeeClientAPI.shutdown();
+
+            // 关闭 GeyserAPI
+            GeyserAPI.shutdown();
             
             // 卸载所有扩展模块
             if (moduleManager != null) {
@@ -236,6 +244,9 @@ public class GuildPlugin extends JavaPlugin {
         
         // 初始化GUI系统
         guiManager.initialize();
+
+        // 初始化 ImagoCore 图片集成（软依赖，ImagoCore 不存在时静默跳过）
+        guiManager.initializeImagoHook();
     }
     
     /**

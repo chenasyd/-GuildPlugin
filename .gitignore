@@ -1,16 +1,13 @@
 # Maven build output
 /target/
 **/target/
-
-# Test reports and temporary build artifacts
-**/surefire-reports/
-**/failsafe-reports/
-**/test-output/
-
 # IDE / OS metadata
 /.idea/
 *.iml
 .DS_Store
+*.txt
+*.log
+
 
 # i18n pending translation tracking (dev-local only)
 Wiki/i18n-pending-keys.md
@@ -21,3 +18,4 @@ i18n-missing-keys.txt
 /ImagoCore/
 /Geyser/
 /Geyserapi/
+/Plugins/

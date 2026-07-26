@@ -127,7 +127,7 @@ public class ConfirmChangeFundsGUI implements GUI {
         plugin.getGuildService().updateGuildBalanceAsync(guild.getId(), newBalance,
                 player.getUniqueId().toString(), player.getName())
                 .thenAccept(success -> {
-                    CompatibleScheduler.runTask(plugin, () -> {
+                    CompatibleScheduler.runTask(plugin, player, () -> {
                         if (success) {
                             String formattedAmount = String.format("%.2f", amount);
                             String playerName = player.getName();
@@ -254,7 +254,7 @@ public class ConfirmChangeFundsGUI implements GUI {
     }
 
     private String getOperationName() {
-        String key = "confirm-funds.operation-" + operationType;
+        String key = "gui.confirm-funds.operation-" + operationType;
         switch (operationType) {
             case "set":
                 return languageManager.getGuiMessage(player, key, "&e设置资金");

@@ -66,6 +66,8 @@ public class MemberGuildGUI implements GUI {
         displayGuildInfo(inventory);
         setupButtons(inventory);
         fillEmptySlots(inventory);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
     }
 
     @Override
@@ -152,7 +154,7 @@ public class MemberGuildGUI implements GUI {
             return;
         }
         plugin.getGuildService().getGuildHomeAsync(guild.getId()).thenAccept(location -> {
-            CompatibleScheduler.runTask(plugin, () -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
                 if (location != null) {
                     startHomeTeleportDelay(player, location);
                 } else {

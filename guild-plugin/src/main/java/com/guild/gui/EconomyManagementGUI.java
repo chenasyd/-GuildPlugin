@@ -63,6 +63,8 @@ public class EconomyManagementGUI implements GUI {
         
         // 设置操作按钮
         setupActionButtons(inventory);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
     }
     
     private void setupGuildList(Inventory inventory) {
@@ -153,7 +155,7 @@ public class EconomyManagementGUI implements GUI {
     private void loadGuilds() {
         plugin.getGuildService().getAllGuildsAsync().thenAccept(guilds -> {
             this.allGuilds = guilds;
-            CompatibleScheduler.runTask(plugin, () -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
                 if (player.isOnline()) {
                     refresh(player);
                 }
@@ -211,10 +213,10 @@ public class EconomyManagementGUI implements GUI {
         String promptKey;
         if (clickType == ClickType.LEFT) {
             operationType = "set";
-            promptKey = "economy-management.set-prompt";
+            promptKey = "gui.economy-management.set-prompt";
         } else if (clickType == ClickType.RIGHT) {
             operationType = "add";
-            promptKey = "economy-management.add-prompt";
+            promptKey = "gui.economy-management.add-prompt";
         } else {
             return;
         }

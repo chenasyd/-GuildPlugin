@@ -1,8 +1,13 @@
 package com.guild.core.gui;
 
 import com.guild.GuildPlugin;
+import com.guild.core.hook.ImagoCoreHook;
+import com.guild.core.hook.ImagoGuiConfig;
+import com.guild.core.gui.layout.GuiImageLayoutConfig;
 import com.guild.gui.GuildNameInputGUI;
+import org.a.imagoCore.image.display.gui.GuiTitleRenderer;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -12,8 +17,10 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Logger;
@@ -32,10 +39,160 @@ public class GUIManager implements Listener {
     private final Map<UUID, Function<String, Boolean>> inputModes = new HashMap<>();
     private final Map<UUID, Long> lastClickTime = new HashMap<>();
     private final Map<UUID, Deque<GUI>> navigationStacks = new HashMap<>();
+
+    // ImagoCore integration (null if not available)
+    private ImagoCoreHook imagoHook;
+    private ImagoGuiConfig imagoConfig;
+    private GuiImageLayoutConfig imageLayoutConfig;
     
     public GUIManager(GuildPlugin plugin) {
         this.plugin = plugin;
         this.logger = plugin.getLogger();
+    }
+
+    /**
+     * 初始化 ImagoCore 集成（软依赖）
+     * 在 plugin onEnable 中调用，ImagoCore 不存在时静默跳过
+     */
+    public void initializeImagoHook() {
+        // 始终先清除旧 hook，防止 enabled:false 时残留
+        this.imagoHook = null;
+
+        this.imagoConfig = new ImagoGuiConfig(plugin.getDataFolder(), logger);
+        this.imagoConfig.load();
+
+        // 图像布局配置（独立于 ImagoCore 是否存在）
+        this.imageLayoutConfig = new GuiImageLayoutConfig(plugin.getDataFolder(), logger);
+        this.imageLayoutConfig.load();
+
+        if (!imagoConfig.isEnabled()) {
+            logger.info("[ImagoCore] Integration disabled in imago-gui.yml");
+            return;
+        }
+
+        this.imagoHook = ImagoCoreHook.detect(logger);
+        if (imagoHook == null) {
+            logger.info("[ImagoCore] Plugin not found, GUI image integration skipped.");
+            return;
+        }
+
+        // Register bindings from config
+        for (Map.Entry<String, String> entry : imagoConfig.getAllBindings().entrySet()) {
+            imagoHook.bind(entry.getKey(), entry.getValue());
+        }
+    }
+
+    /**
+     * 重新加载 ImagoCore 配置。
+     * 处理 enabled 状态切换：true→false 时清除 hook，false→true 时重新检测。
+     */
+    public void reloadImagoConfig() {
+        // 完整重新初始化（内部会先清除旧 hook）
+        initializeImagoHook();
+    }
+
+    /**
+     * 检查指定 GUI 是否处于图像布局模式。
+     * 条件：ImagoCore 已连接 + enabled + 有绑定 + 有布局配置。
+     *
+     * @param guiType GUI 类型名（如 "MainGuildGUI"）
+     * @return true 表示该 GUI 应使用图像布局（透明载体 + 多槽位）
+     */
+    public boolean isImageLayoutActive(String guiType) {
+        return imagoHook != null
+                && imagoConfig != null
+                && imagoConfig.isEnabled()
+                && imagoConfig.hasConfig(guiType)
+                && imageLayoutConfig != null
+                && imageLayoutConfig.hasLayout(guiType);
+    }
+
+    /**
+     * 获取图像布局配置实例。
+     *
+     * @return 布局配置，若未初始化则返回 null
+     */
+    public GuiImageLayoutConfig getImageLayoutConfig() {
+        return imageLayoutConfig;
+    }
+
+    /**
+     * 检查指定 GUI 是否启用了图像模式（不要求有布局配置）。
+     * 条件：ImagoCore 已连接 + enabled + 有绑定。
+     * 用于不需要多槽位布局、只需透明化物品的 GUI。
+     */
+    public boolean isImageGuiActive(String guiType) {
+        return imagoHook != null
+                && imagoConfig != null
+                && imagoConfig.isEnabled()
+                && imagoConfig.hasConfig(guiType);
+    }
+
+    /**
+     * 对已填充好的 Inventory 应用图像模式后处理。
+     *
+     * <p>操作：
+     * <ol>
+     *   <li>移除所有玻璃板 / 填充物（视觉由背景图替代）</li>
+     *   <li>将剩余非空物品转换为透明载体（保留名称和 lore，
+     *       替换材质为配置的透明物品 + CustomModelData）</li>
+     * </ol>
+     *
+     * <p>在 GUI 的 {@code setupInventory()} 末尾调用即可：
+     * <pre>{@code
+     * plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+     * }</pre>
+     *
+     * @param inventory 已设置好内容的 inventory
+     * @param guiType   GUI 类型名
+     */
+    public void applyImageModeIfNeeded(Inventory inventory, String guiType) {
+        if (!isImageGuiActive(guiType)) return;
+        // 有独立布局配置的 GUI（如 MainGuildGUI）由自身处理，此处跳过
+        if (imageLayoutConfig != null && imageLayoutConfig.hasLayout(guiType)) return;
+
+        Material transMat = imageLayoutConfig != null
+                ? imageLayoutConfig.getTransparentMaterial() : Material.BARRIER;
+        int modelData = imageLayoutConfig != null
+                ? imageLayoutConfig.getTransparentModelData() : 10001;
+
+        for (int i = 0; i < inventory.getSize(); i++) {
+            ItemStack item = inventory.getItem(i);
+            if (item == null || item.getType() == Material.AIR) continue;
+
+            // 移除填充物（玻璃板类）
+            if (isFillerItem(item.getType())) {
+                inventory.setItem(i, null);
+                continue;
+            }
+
+            // 转换为透明载体（保留名称和 lore）
+            ItemStack transparent = new ItemStack(transMat);
+            org.bukkit.inventory.meta.ItemMeta oldMeta = item.getItemMeta();
+            org.bukkit.inventory.meta.ItemMeta newMeta = transparent.getItemMeta();
+            if (oldMeta != null && newMeta != null) {
+                if (oldMeta.hasDisplayName()) {
+                    newMeta.setDisplayName(oldMeta.getDisplayName());
+                }
+                if (oldMeta.hasLore()) {
+                    newMeta.setLore(oldMeta.getLore());
+                }
+                newMeta.setCustomModelData(modelData);
+                transparent.setItemMeta(newMeta);
+            }
+            inventory.setItem(i, transparent);
+        }
+    }
+
+    /**
+     * 判断是否为填充/边框物品（玻璃板类）。
+     */
+    private boolean isFillerItem(Material mat) {
+        return mat == Material.BLACK_STAINED_GLASS_PANE
+                || mat == Material.GRAY_STAINED_GLASS_PANE
+                || mat == Material.WHITE_STAINED_GLASS_PANE
+                || mat == Material.GLASS_PANE
+                || mat.name().endsWith("_STAINED_GLASS_PANE");
     }
 
     /**
@@ -59,9 +216,9 @@ public class GUIManager implements Listener {
      * 打开GUI
      */
     public void openGUI(Player player, GUI gui) {
-        // 确保在主线程中执行
-        if (!CompatibleScheduler.isPrimaryThread()) {
-            CompatibleScheduler.runTask(plugin, () -> openGUI(player, gui));
+        // Folia: 玩家 API 必须在实体所属的区域线程执行，而非全局区域线程
+        if (!CompatibleScheduler.isEntityThread(player)) {
+            CompatibleScheduler.runTask(plugin, player, () -> openGUI(player, gui));
             return;
         }
         
@@ -69,8 +226,8 @@ public class GUIManager implements Listener {
             // 关闭玩家当前打开的GUI
             closeGUI(player);
             
-            // 创建新的GUI
-            Inventory inventory = Bukkit.createInventory(null, gui.getSize(), gui.getTitle());
+            // 创建新的GUI — 优先使用 ImagoCore 图片标题
+            Inventory inventory = createInventoryForGui(gui);
             
             // 设置GUI内容
             gui.setupInventory(inventory);
@@ -89,14 +246,65 @@ public class GUIManager implements Listener {
             e.printStackTrace();
         }
     }
+
+    /**
+     * 创建 GUI 的 Inventory 实例。
+     * 如果 ImagoCore 可用且该 GUI 类型有绑定，则使用图片标题；
+     * 否则使用原始字符串标题（完全兼容无 ImagoCore 环境）。
+     */
+    private Inventory createInventoryForGui(GUI gui) {
+        if (imagoHook != null && imagoConfig != null && imagoConfig.isEnabled()) {
+            String guiType = gui.getGuiType();
+            if (imagoConfig.hasConfig(guiType)) {
+                // 构建叠加层（如果有配置）
+                List<ImagoGuiConfig.OverlayConfig> overlayConfigs = imagoConfig.getOverlays(guiType);
+                if (!overlayConfigs.isEmpty()) {
+                    List<GuiTitleRenderer.OverlaySpec> specs = new ArrayList<>();
+                    for (ImagoGuiConfig.OverlayConfig oc : overlayConfigs) {
+                        GuiTitleRenderer.OverlaySpec spec = imagoHook.buildOverlay(
+                                oc.getCharName(), oc.getX(), oc.getAscent());
+                        if (spec != null) {
+                            specs.add(spec);
+                        }
+                    }
+                    if (!specs.isEmpty()) {
+                        Inventory inv = imagoHook.createTitledInventory(gui.getSize(), guiType, specs);
+                        if (inv != null) {
+                            if (isDebugEnabled()) {
+                                logger.info("[ImagoCore] " + guiType + ": 使用图片标题 + "
+                                        + specs.size() + " 个叠加层");
+                            }
+                            return inv;
+                        }
+                    }
+                }
+
+                // 纯背景（无叠加层）
+                Inventory inv = imagoHook.createTitledInventory(gui.getSize(), guiType);
+                if (inv != null) {
+                    if (isDebugEnabled()) {
+                        logger.info("[ImagoCore] " + guiType + ": 使用纯背景图片标题");
+                    }
+                    return inv;
+                }
+            }
+        }
+
+        // 回退：标准字符串标题（无 ImagoCore 或无绑定时）
+        if (isDebugEnabled()) {
+            logger.info("[ImagoCore] " + gui.getGuiType() + ": 回退到字符串标题 \""
+                    + gui.getTitle() + "\"");
+        }
+        return Bukkit.createInventory(null, gui.getSize(), gui.getTitle());
+    }
     
     /**
      * 关闭GUI
      */
     public void closeGUI(Player player) {
-        // 确保在主线程中执行
-        if (!CompatibleScheduler.isPrimaryThread()) {
-            CompatibleScheduler.runTask(plugin, () -> closeGUI(player));
+        // Folia: 玩家 API 必须在实体所属的区域线程执行
+        if (!CompatibleScheduler.isEntityThread(player)) {
+            CompatibleScheduler.runTask(plugin, player, () -> closeGUI(player));
             return;
         }
         
@@ -213,9 +421,9 @@ public class GUIManager implements Listener {
      * 刷新GUI
      */
     public void refreshGUI(Player player) {
-        // 确保在主线程中执行
-        if (!CompatibleScheduler.isPrimaryThread()) {
-            CompatibleScheduler.runTask(plugin, () -> refreshGUI(player));
+        // Folia: 玩家 API 必须在实体所属的区域线程执行
+        if (!CompatibleScheduler.isEntityThread(player)) {
+            CompatibleScheduler.runTask(plugin, player, () -> refreshGUI(player));
             return;
         }
         
@@ -281,22 +489,19 @@ public class GUIManager implements Listener {
      * 关闭所有GUI
      */
     public void closeAllGUIs() {
-        // 确保在主线程中执行
-        if (!CompatibleScheduler.isPrimaryThread()) {
-            // 如果插件已禁用，直接返回，不尝试调度任务
-            if (!plugin.isEnabled()) {
-                logger.warning("Plugin disabled, skipping GUI close task scheduling");
-                openGuis.clear();
-                return;
-            }
-            CompatibleScheduler.runTask(plugin, this::closeAllGUIs);
+        // 如果插件已禁用，直接清理记录，不尝试调度任务
+        if (!plugin.isEnabled()) {
+            logger.warning("Plugin disabled, skipping GUI close task scheduling");
+            openGuis.clear();
             return;
         }
 
         try {
-            for (UUID playerUuid : openGuis.keySet()) {
+            // 快照避免 ConcurrentModificationException（closeGUI 会修改 openGuis）
+            for (UUID playerUuid : new java.util.ArrayList<>(openGuis.keySet())) {
                 Player player = Bukkit.getPlayer(playerUuid);
                 if (player != null && player.isOnline()) {
+                    // closeGUI 内部会检查 isEntityThread 并调度到正确的区域线程
                     closeGUI(player);
                 }
             }

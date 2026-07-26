@@ -2,6 +2,7 @@ package com.guild.listeners;
 
 import com.guild.GuildPlugin;
 import com.guild.chat.GuildChatManager;
+import com.guild.core.geyser.GeyserAPI;
 import com.guild.core.gui.GUIManager;
 import com.guild.core.language.LanguageManager;
 import com.guild.events.GuildChatEvent;
@@ -68,8 +69,8 @@ public class PlayerListener implements Listener {
             if (guild != null) {
                 // 检查工会的所有关系
                 plugin.getGuildService().getGuildRelationsAsync(guild.getId()).thenAccept(relations -> {
-                    // 确保在主线程中执行
-                    CompatibleScheduler.runTask(plugin, () -> {
+                    // 确保在玩家所在区域线程中执行
+                    CompatibleScheduler.runTask(plugin, player, () -> {
                         for (com.guild.models.GuildRelation relation : relations) {
                             if (relation.isWar()) {
                                 String message = languageManager.getCoreMessage(player, "relations.war-notification", "&4[工会战争] &c您的工会与 {guild} 处于开战状态！", "{guild}", relation.getOtherGuildName(guild.getId()));
@@ -87,13 +88,16 @@ public class PlayerListener implements Listener {
      */
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
         // 清理聊天模式
-        chatManager.removePlayer(event.getPlayer().getUniqueId());
+        chatManager.removePlayer(uuid);
         // 清理玩家的GUI状态
         GUIManager guiManager = plugin.getGuiManager();
         if (guiManager != null) {
             guiManager.closeGUI(event.getPlayer());
         }
+        // 清理 GeyserAPI 玩家缓存
+        GeyserAPI.onPlayerQuit(uuid);
     }
     
     /**
@@ -108,7 +112,7 @@ public class PlayerListener implements Listener {
         if (guiManager != null && guiManager.isInInputMode(player)) {
             event.setCancelled(true);
             String input = event.getMessage();
-            CompatibleScheduler.runTask(plugin, () -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
                 try {
                     guiManager.handleInput(player, input);
                 } catch (Exception e) {
