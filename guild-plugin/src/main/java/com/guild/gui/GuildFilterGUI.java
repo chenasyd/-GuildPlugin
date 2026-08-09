@@ -6,7 +6,10 @@ import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.PlaceholderUtils;
 import com.guild.core.language.LanguageManager;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.models.Guild;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -25,6 +28,14 @@ import java.util.concurrent.CompletableFuture;
  * 筛选独立于 GuildListGUI 的搜索，两者不同时生效
  */
 public class GuildFilterGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_MIN_LEVEL = "MIN_LEVEL";
+    public static final String FUNC_MAX_LEVEL = "MAX_LEVEL";
+    public static final String FUNC_SORT = "SORT";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Player player;
@@ -381,6 +392,7 @@ public class GuildFilterGUI implements GUI {
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.guild-list.no-guilds-lore", "&7服务器中还没有工会"))
         );
         inventory.setItem(22, noGuilds);
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
         this.displayedGuilds = new ArrayList<>();
     }
 
@@ -391,6 +403,7 @@ public class GuildFilterGUI implements GUI {
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.guild-list.no-results-lore", "&7没有找到匹配的工会"))
         );
         inventory.setItem(22, noResults);
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
         this.displayedGuilds = new ArrayList<>();
     }
 
@@ -426,6 +439,7 @@ public class GuildFilterGUI implements GUI {
                 slotIndex += 2;
             }
         }
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
 
     private void setupPaginationButtons(Inventory inventory, int totalPages) {
@@ -538,6 +552,225 @@ public class GuildFilterGUI implements GUI {
                 });
             });
         });
+    }
+
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockFilterResults(player, 0);
+        return true;
+    }
+
+    private void sendBedrockFilterResults(Player player, int page) {
+        plugin.getGuildService().getAllGuildsAsync().thenAccept(guilds -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (guilds == null || guilds.isEmpty()) {
+                    SimpleForm form = SimpleForm.builder()
+                        .title(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-title", "&6工会筛选"))
+                        .content(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-no-guilds", "&f服务器中还没有工会"))
+                        .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-back", "&c返回"))
+                        .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                            plugin.getGuiManager().openGUI(player, new GuildListGUI(plugin, player, returnSearchQuery))))
+                        .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                            plugin.getGuiManager().openGUI(player, new GuildListGUI(plugin, player, returnSearchQuery))))
+                        .build();
+                    BedrockFormSender.sendForm(player.getUniqueId(), form);
+                    return;
+                }
+
+                List<Guild> levelFiltered = new ArrayList<>();
+                for (Guild g : guilds) {
+                    if (g.getLevel() >= minLevel && g.getLevel() <= maxLevel) {
+                        levelFiltered.add(g);
+                    }
+                }
+
+                if (levelFiltered.isEmpty()) {
+                    sendBedrockNoResults(player);
+                    return;
+                }
+
+                processBedrockWithMemberCounts(player, levelFiltered, page);
+            });
+        });
+    }
+
+    private void sendBedrockNoResults(Player player) {
+        String sortText = switch (sortMode) {
+            case "ASC" -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-asc", "人数升序");
+            case "FULL_ONLY" -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-full", "仅满员");
+            default -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-desc", "人数降序");
+        };
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-title", "&6工会筛选"))
+            .content(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-no-results", "&f没有符合条件的工会")
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-filter-info", "&f等级: {min}-{max} | 排序: {sort}",
+                    "{min}", String.valueOf(minLevel), "{max}", String.valueOf(maxLevel), "{sort}", sortText))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-adjust-filter", "&e调整筛选"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-back", "&c返回"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                if (response.clickedButtonId() == 0) {
+                    sendBedrockFilterSettings(player);
+                } else {
+                    plugin.getGuiManager().openGUI(player, new GuildListGUI(plugin, player, returnSearchQuery));
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                plugin.getGuiManager().openGUI(player, new GuildListGUI(plugin, player, returnSearchQuery))))
+            .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    private void processBedrockWithMemberCounts(Player player, List<Guild> levelFiltered, int page) {
+        List<GuildItemData> itemDataList = new ArrayList<>();
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+
+        for (int i = 0; i < levelFiltered.size(); i++) {
+            Guild g = levelFiltered.get(i);
+            final int originalIdx = i;
+            futures.add(plugin.getGuildService().getGuildMemberCountAsync(g.getId())
+                .thenAccept(count -> {
+                    synchronized (itemDataList) {
+                        itemDataList.add(new GuildItemData(g, count, originalIdx));
+                    }
+                }));
+        }
+
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).thenRun(() -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if ("FULL_ONLY".equals(sortMode)) {
+                    itemDataList.removeIf(data -> data.getMemberCount() < data.getGuild().getMaxMembers());
+                }
+                if ("ASC".equals(sortMode)) {
+                    itemDataList.sort(Comparator.comparingInt(GuildItemData::getMemberCount));
+                } else if ("FULL_ONLY".equals(sortMode)) {
+                    itemDataList.sort(Comparator.comparingInt(GuildItemData::getOriginalIndex));
+                } else {
+                    itemDataList.sort(Comparator.comparingInt(GuildItemData::getMemberCount).reversed());
+                }
+
+                if (itemDataList.isEmpty()) {
+                    sendBedrockNoResults(player);
+                    return;
+                }
+
+                final int itemsPerPage = 10;
+                int totalPages = (itemDataList.size() - 1) / itemsPerPage;
+                final int safePage = Math.max(0, Math.min(page, totalPages));
+                final int startIndex = safePage * itemsPerPage;
+                int endIndex = Math.min(startIndex + itemsPerPage, itemDataList.size());
+                final int guildCount = endIndex - startIndex;
+
+                String sortText = switch (sortMode) {
+                    case "ASC" -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-asc", "人数升序");
+                    case "FULL_ONLY" -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-full", "仅满员");
+                    default -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-desc", "人数降序");
+                };
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-title-page", "&6工会筛选 - 第{page}页",
+                            "{page}", String.valueOf(safePage + 1)))
+                    .content(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-filter-info", "&f等级: {min}-{max} | 排序: {sort}",
+                            "{min}", String.valueOf(minLevel), "{max}", String.valueOf(maxLevel), "{sort}", sortText)
+                        + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-total-results", "&f共{count}个结果",
+                            "{count}", String.valueOf(itemDataList.size())));
+
+                for (int i = startIndex; i < endIndex; i++) {
+                    GuildItemData data = itemDataList.get(i);
+                    builder.button("§e" + data.getGuild().getName() + " §f(" + data.getMemberCount() + "人)");
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-adjust-filter", "&e调整筛选"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-prev-page", "&e上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-next-page", "&e下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-back", "&c返回"));
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int clicked = response.clickedButtonId();
+                    if (clicked < guildCount) {
+                        GuildItemData data = itemDataList.get(startIndex + clicked);
+                        sendBedrockGuildActions(player, data.getGuild());
+                    } else if (clicked == guildCount) {
+                        sendBedrockFilterSettings(player);
+                    } else if (clicked == guildCount + 1) {
+                        sendBedrockFilterResults(player, safePage - 1);
+                    } else if (clicked == guildCount + 2) {
+                        sendBedrockFilterResults(player, safePage + 1);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new GuildListGUI(plugin, player, returnSearchQuery));
+                    }
+                }));
+
+                builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                    plugin.getGuiManager().openGUI(player, new GuildListGUI(plugin, player, returnSearchQuery))));
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    private void sendBedrockFilterSettings(Player player) {
+        String sortText = switch (sortMode) {
+            case "ASC" -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-asc", "人数升序");
+            case "FULL_ONLY" -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-full", "仅满员");
+            default -> languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort-desc", "人数降序");
+        };
+
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-settings-title", "&6筛选设置"))
+            .content(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-min-level", "&f最低等级: {level}",
+                    "{level}", String.valueOf(minLevel))
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-max-level", "&f最高等级: {level}",
+                    "{level}", String.valueOf(maxLevel))
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-sort", "&f排序: {sort}",
+                    "{sort}", sortText))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-min-level-up", "&a最低等级 +1"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-min-level-down", "&c最低等级 -1"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-max-level-up", "&a最高等级 +1"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-max-level-down", "&c最高等级 -1"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-switch-sort", "&e切换排序模式"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-back-results", "&e返回筛选结果"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                switch (response.clickedButtonId()) {
+                    case 0 -> { if (minLevel < maxLevel) minLevel++; }
+                    case 1 -> { if (minLevel > 1) minLevel--; }
+                    case 2 -> { if (maxLevel < plugin.getMaxGuildLevel()) maxLevel++; }
+                    case 3 -> { if (maxLevel > minLevel) maxLevel--; }
+                    case 4 -> { sortIndex = (sortIndex + 1) % SORT_MODES.length; sortMode = SORT_MODES[sortIndex]; }
+                    case 5 -> { sendBedrockFilterResults(player, 0); return; }
+                }
+                sendBedrockFilterSettings(player);
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                sendBedrockFilterResults(player, 0)))
+            .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    private void sendBedrockGuildActions(Player player, Guild targetGuild) {
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-actions-title", "&6工会操作 - {guild_name}",
+                    "{guild_name}", targetGuild.getName()))
+            .content(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-level", "&f等级: {level}",
+                    "{level}", String.valueOf(targetGuild.getLevel()))
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-leader", "&f会长: {leader}",
+                    "{leader}", targetGuild.getLeaderName()))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-view-detail", "&e查看详情"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-apply-join", "&a申请加入"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.guild-filter.bedrock-back-filter", "&e返回筛选"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                switch (response.clickedButtonId()) {
+                    case 0 -> plugin.getGuiManager().openGUI(player, new GuildInfoGUI(plugin, player, targetGuild));
+                    case 1 -> handleApplyToGuild(player, targetGuild);
+                    case 2 -> sendBedrockFilterResults(player, 0);
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                sendBedrockFilterResults(player, 0)))
+            .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
     }
 
     // ======================== 内部类 & 工具 ========================

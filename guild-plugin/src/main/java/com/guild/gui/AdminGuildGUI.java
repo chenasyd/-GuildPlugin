@@ -3,6 +3,8 @@ package com.guild.gui;
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.utils.ColorUtils;
+import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.models.Guild;
 import com.guild.gui.SystemSettingsGUI;
 import org.bukkit.Material;
@@ -12,6 +14,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.geysermc.cumulus.form.SimpleForm;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +24,15 @@ import java.util.concurrent.CompletableFuture;
  * 管理员工会GUI
  */
 public class AdminGuildGUI implements GUI {
-    
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_GUILD_LIST_MGMT = "GUILD_LIST_MGMT";
+    public static final String FUNC_ECONOMY_MGMT = "ECONOMY_MGMT";
+    public static final String FUNC_RELATION_MGMT = "RELATION_MGMT";
+    public static final String FUNC_STATISTICS = "STATISTICS";
+    public static final String FUNC_SYSTEM_SETTINGS = "SYSTEM_SETTINGS";
+    public static final String FUNC_BACK = "BACK";
+
     private final GuildPlugin plugin;
     private final Player player;
 
@@ -97,6 +108,8 @@ public class AdminGuildGUI implements GUI {
             ColorUtils.colorize("&7" + plugin.getLanguageManager().getGuiMessage(player, "gui.common.back-to-main-menu", "返回主菜单"))
         );
         inventory.setItem(49, back);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
     
     @Override
@@ -222,6 +235,38 @@ public class AdminGuildGUI implements GUI {
         return item;
     }
     
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        SimpleForm.Builder builder = SimpleForm.builder()
+            .title(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-title", "&4工会管理"))
+            .content(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-content", "&f选择管理功能"));
+
+        builder.button(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-guild-list", "&e工会列表管理"));
+        builder.button(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-economy", "&e经济管理"));
+        builder.button(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-relations", "&e关系管理"));
+        builder.button(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-statistics", "&e统计信息"));
+        builder.button(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-settings", "&e系统设置"));
+        builder.button(plugin.getLanguageManager().getGuiColoredMessage(player, "gui.admin-gui.bedrock-back", "&c返回"));
+
+        builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+            switch (response.clickedButtonId()) {
+                case 0: openGuildListManagement(player); break;
+                case 1: openEconomyManagement(player); break;
+                case 2: openRelationManagement(player); break;
+                case 3: openStatistics(player); break;
+                case 4: openSystemSettings(player); break;
+                case 5: plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player)); break;
+            }
+        }));
+
+        builder.closedResultHandler(response -> {});
+
+        BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+        return true;
+    }
+
     @Override
     public void onClose(Player player) {
         // 关闭时的处理

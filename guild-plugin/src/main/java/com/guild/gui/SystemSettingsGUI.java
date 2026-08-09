@@ -5,12 +5,16 @@ import com.guild.core.gui.GUI;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.module.ModuleManager;
 import com.guild.core.utils.ColorUtils;
+import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.geyser.BedrockFormSender;
+import com.guild.core.geyser.PlayerConnectionService;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.geysermc.cumulus.form.SimpleForm;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,6 +23,21 @@ import java.util.List;
  * 系统设置GUI
  */
 public class SystemSettingsGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_DEBUG_TOGGLE = "DEBUG_TOGGLE";
+    public static final String FUNC_AUTO_SAVE = "AUTO_SAVE";
+    public static final String FUNC_ECONOMY_TOGGLE = "ECONOMY_TOGGLE";
+    public static final String FUNC_RELATION_TOGGLE = "RELATION_TOGGLE";
+    public static final String FUNC_LEVEL_SYSTEM = "LEVEL_SYSTEM";
+    public static final String FUNC_APPLICATION_TOGGLE = "APPLICATION_TOGGLE";
+    public static final String FUNC_INVITE_TOGGLE = "INVITE_TOGGLE";
+    public static final String FUNC_GUILD_HOME = "GUILD_HOME";
+    public static final String FUNC_RELOAD = "RELOAD";
+    public static final String FUNC_DB_MAINT = "DB_MAINT";
+    public static final String FUNC_BACKUP = "BACKUP";
+    public static final String FUNC_SAVE = "SAVE";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Player player;
@@ -50,6 +69,8 @@ public class SystemSettingsGUI implements GUI {
         
         // 设置操作按钮
         setupActionButtons(inventory);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
     
     private void setupSettingsOptions(Inventory inventory) {
@@ -486,6 +507,71 @@ public class SystemSettingsGUI implements GUI {
     }
     
     @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockSettings(player);
+        return true;
+    }
+
+    private void sendBedrockSettings(Player player) {
+        boolean debug = plugin.getConfigManager().getMainConfig().getBoolean("debug.enabled", false);
+        boolean autoSave = plugin.getConfigManager().getMainConfig().getBoolean("auto-save.enabled", true);
+        boolean economy = plugin.getConfigManager().getMainConfig().getBoolean("economy.enabled", true);
+        boolean relations = plugin.getConfigManager().getMainConfig().getBoolean("relations.enabled", true);
+        boolean level = plugin.getConfigManager().getMainConfig().getBoolean("level-system.enabled", true);
+        boolean applications = plugin.getConfigManager().getMainConfig().getBoolean("applications.enabled", true);
+        boolean invites = plugin.getConfigManager().getMainConfig().getBoolean("invites.enabled", true);
+        boolean home = plugin.getConfigManager().getMainConfig().getBoolean("guild-home.enabled", true);
+
+        String on = languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-on", "&a开");
+        String off = languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-off", "&c关");
+
+        SimpleForm.Builder builder = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-title", "&4系统设置"))
+            .content(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-content", "&f点击切换开关状态"));
+
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-debug", "&e调试信息: {status}", "{status}", debug ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-auto-save", "&e自动保存: {status}", "{status}", autoSave ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-economy", "&e经济系统: {status}", "{status}", economy ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-relations", "&e关系系统: {status}", "{status}", relations ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-level", "&e等级系统: {status}", "{status}", level ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-applications", "&e申请系统: {status}", "{status}", applications ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-invites", "&e邀请系统: {status}", "{status}", invites ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-guild-home", "&e工会家: {status}", "{status}", home ? on : off));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-reload", "&a重载配置"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-database", "&b数据库维护"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-backup", "&6备份数据"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-save", "&a保存设置"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.system-settings.bedrock-back", "&c返回"));
+
+        builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+            switch (response.clickedButtonId()) {
+                case 0: toggleDebugMode(player); break;
+                case 1: toggleAutoSave(player); break;
+                case 2: toggleEconomy(player); break;
+                case 3: toggleRelations(player); break;
+                case 4: toggleLevelSystem(player); break;
+                case 5: toggleApplications(player); break;
+                case 6: toggleInvites(player); break;
+                case 7: toggleGuildHome(player); break;
+                case 8: reloadConfigs(player); break;
+                case 9: maintainDatabase(player); break;
+                case 10: backupData(player); break;
+                case 11: saveSettings(player); break;
+                case 12:
+                    plugin.getGuiManager().openGUI(player, new AdminGuildGUI(plugin, player));
+                    return;
+            }
+            // 切换/操作后重新发送表单
+            sendBedrockSettings(player);
+        }));
+
+        builder.closedResultHandler(response -> {});
+
+        BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+    }
+
+    @Override
     public void onClose(Player player) {
         // 关闭时的处理
     }
@@ -493,6 +579,9 @@ public class SystemSettingsGUI implements GUI {
     @Override
     public void refresh(Player player) {
         if (player.isOnline()) {
+            // 基岩版玩家由 sendBedrockSettings 自行刷新，
+            // 跳过 GUIManager.refreshGUI 避免与 Cumulus 表单冲突
+            if (PlayerConnectionService.isBedrockPlayer(player)) return;
             plugin.getGuiManager().refreshGUI(player);
         }
     }

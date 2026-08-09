@@ -4,12 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.geyser.BedrockFormSender;
+import com.guild.core.geyser.PlayerConnectionService;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.geysermc.cumulus.form.SimpleForm;
 
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
@@ -21,6 +24,13 @@ import com.guild.models.Guild;
  * 工会列表管理GUI
  */
 public class GuildListManagementGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PAGE_INFO = "PAGE_INFO";
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_REFRESH = "REFRESH";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Player player;
@@ -65,6 +75,8 @@ public class GuildListManagementGUI implements GUI {
         
         // 设置操作按钮
         setupActionButtons(inventory);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
     
     private void setupGuildList(Inventory inventory) {
@@ -123,7 +135,7 @@ public class GuildListManagementGUI implements GUI {
 
     private void setupActionButtons(Inventory inventory) {
         // 返回按钮
-        inventory.setItem(46, createItem(Material.BARRIER,
+        inventory.setItem(46, createItem(Material.ARROW,
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.common.back", "&c返回"))));
 
         // 刷新按钮
@@ -251,6 +263,131 @@ public class GuildListManagementGUI implements GUI {
     }
     
     @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockGuildList(player, 0);
+        return true;
+    }
+
+    private void sendBedrockGuildList(Player player, int page) {
+        plugin.getGuildService().getAllGuildsAsync().thenAccept(guilds -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (!player.isOnline()) return;
+
+                int itemsPerPage = 10;
+                int totalPages = Math.max(1, (int) Math.ceil((double) guilds.size() / itemsPerPage));
+                final int safePage = Math.max(0, Math.min(page, totalPages - 1));
+                int startIndex = safePage * itemsPerPage;
+                int endIndex = Math.min(startIndex + itemsPerPage, guilds.size());
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-title", "&4工会列表管理"))
+                    .content(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-page-info", "&f第 {page}/{total} 页 | 共 {count} 个工会",
+                            "{page}", String.valueOf(safePage + 1), "{total}", String.valueOf(totalPages), "{count}", String.valueOf(guilds.size())));
+
+                List<Guild> pageGuilds = new ArrayList<>();
+                for (int i = startIndex; i < endIndex; i++) {
+                    Guild g = guilds.get(i);
+                    pageGuilds.add(g);
+                    String prefix = g.isFrozen() ? "§c" : "§6";
+                    builder.button(prefix + g.getName() + " §f[Lv." + g.getLevel() + "]");
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-refresh", "&a刷新列表"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-prev-page", "&e上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-next-page", "&e下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-back", "&c返回"));
+
+                final int navOffset = pageGuilds.size();
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int id = response.clickedButtonId();
+                    if (id < navOffset) {
+                        sendBedrockGuildActions(player, pageGuilds.get(id), safePage);
+                    } else if (id == navOffset) {
+                        sendBedrockGuildList(player, safePage);
+                    } else if (id == navOffset + 1) {
+                        if (safePage > 0) sendBedrockGuildList(player, safePage - 1);
+                        else sendBedrockGuildList(player, safePage);
+                    } else if (id == navOffset + 2) {
+                        if (safePage < totalPages - 1) sendBedrockGuildList(player, safePage + 1);
+                        else sendBedrockGuildList(player, safePage);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new AdminGuildGUI(plugin, player));
+                    }
+                }));
+
+                builder.closedResultHandler(response -> {});
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    private void sendBedrockGuildActions(Player player, Guild guild, int page) {
+        String status = guild.isFrozen()
+                ? languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-status-frozen", "&c已冻结")
+                : languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-status-normal", "&a正常");
+        SimpleForm.Builder builder = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-actions-title", "&6工会操作 - {guild_name}",
+                    "{guild_name}", guild.getName()))
+            .content(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-leader", "&f会长: &e{leader}",
+                    "{leader}", guild.getLeaderName())
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-level", "&f等级: &e{level}",
+                    "{level}", String.valueOf(guild.getLevel()))
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-balance", "&f资金: &a{balance}",
+                    "{balance}", plugin.getEconomyManager().format(guild.getBalance()))
+                + "\n" + languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-status", "&f状态: {status}",
+                    "{status}", status));
+
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-view-detail", "&e查看详情"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-delete", "&c删除工会"));
+        builder.button(guild.isFrozen()
+                ? languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-unfreeze", "&a解冻工会")
+                : languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-freeze", "&c冻结工会"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list-management.bedrock-back-list", "&c返回列表"));
+
+        builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+            switch (response.clickedButtonId()) {
+                case 0:
+                    openGuildDetailGUI(player, guild);
+                    break;
+                case 1:
+                    deleteGuild(player, guild);
+                    break;
+                case 2:
+                    bedrockToggleFreeze(player, guild, page);
+                    break;
+                case 3:
+                    sendBedrockGuildList(player, page);
+                    break;
+            }
+        }));
+
+        builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+            sendBedrockGuildList(player, page)));
+
+        BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+    }
+
+    private void bedrockToggleFreeze(Player player, Guild guild, int page) {
+        boolean newStatus = !guild.isFrozen();
+        plugin.getGuildService().updateGuildFrozenStatusAsync(guild.getId(), newStatus).thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (success) {
+                    String message = newStatus ?
+                        languageManager.getGuiMessage(player, "gui.guild-detail.guild-frozen", "&a工会 {guild} 已被冻结！", "{guild}", guild.getName()) :
+                        languageManager.getGuiMessage(player, "gui.guild-detail.guild-unfrozen", "&a工会 {guild} 已被解冻！", "{guild}", guild.getName());
+                    player.sendMessage(ColorUtils.colorize(message));
+                } else {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.common.operation-failed", "&c操作失败！"));
+                }
+                sendBedrockGuildList(player, page);
+            });
+        });
+    }
+
+    @Override
     public void onClose(Player player) {
         // 关闭时的处理
     }
@@ -258,6 +395,9 @@ public class GuildListManagementGUI implements GUI {
     @Override
     public void refresh(Player player) {
         if (player.isOnline()) {
+            // 基岩版玩家由 openBedrockForm 的异步方法自行刷新，
+            // 跳过 GUIManager.refreshGUI 避免与 Cumulus 表单冲突
+            if (PlayerConnectionService.isBedrockPlayer(player)) return;
             plugin.getGuiManager().refreshGUI(player);
         }
     }

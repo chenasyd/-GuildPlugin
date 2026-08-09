@@ -1,0 +1,20 @@
+shift_char_coarse: 
+shift_char_fine: 
+defaults:
+  ascent: 13
+  height: 222
+  shift_x: -8
+registrations:
+  18-default: 
+  27-default: 
+  36-default: 
+  45-default: 
+  54-default: 
+  9-default: 
+  54-gui2: 
+  54-gui3: 
+  54-menu2: 
+  54-MainGuildGUI: 
+  54-mainguildgui: 
+  54-guildinfogui: 
+last_built_fingerprint: 94710d77b3ec9a63

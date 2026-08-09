@@ -15,8 +15,11 @@ import org.bukkit.inventory.meta.ItemMeta;
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.utils.ColorUtils;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.ScheduledTaskHandle;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.core.utils.ServerUtils;
 import com.guild.core.language.LanguageManager;
 import com.guild.models.Guild;
@@ -35,6 +38,11 @@ import com.guild.models.GuildMember;
  * 同时保持 {@code GuildSettingsGUI} 的槽位注册兼容性不受影响。
  */
 public class MemberGuildGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_HOME_TELEPORT = "HOME_TELEPORT";
+    public static final String FUNC_GUILD_INFO = "GUILD_INFO";
+    public static final String FUNC_LEAVE_GUILD = "LEAVE_GUILD";
 
     private final GuildPlugin plugin;
     private final Guild guild;
@@ -61,13 +69,41 @@ public class MemberGuildGUI implements GUI {
     }
 
     @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        String name = guild.getName() != null ? guild.getName() : languageManager.getGuiColoredMessage(player, "gui.common.no-name", "无名称");
+        String tag = guild.getTag() != null ? "[" + guild.getTag() + "]" : languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.no-tag", "无标签");
+        String homeStatus = guild.hasHome() ? languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.home-set", "&a已设置") : languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.home-not-set", "&c未设置");
+
+        String content = languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.bedrock-content",
+                "&6工会信息\n&f名称: &e{guild_name}\n&f标签: &e{guild_tag}\n&f工会家: {home_status}",
+                "{guild_name}", name, "{guild_tag}", tag, "{home_status}", homeStatus);
+
+        SimpleForm form = SimpleForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.bedrock-title", "&6我的工会 - {guild_name}", "{guild_name}", name))
+                .content(content)
+                .button(languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.home-teleport", "&d工会家传送"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.member-guild-gui.leave", "&c离开工会"))
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    switch (response.clickedButtonId()) {
+                        case 0 -> handleHomeTeleport(player);
+                        case 1 -> handleLeaveGuild(player);
+                    }
+                }))
+                .build();
+
+        return BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    @Override
     public void setupInventory(Inventory inventory) {
         fillBorder(inventory);
         displayGuildInfo(inventory);
         setupButtons(inventory);
         fillEmptySlots(inventory);
 
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
 
     @Override

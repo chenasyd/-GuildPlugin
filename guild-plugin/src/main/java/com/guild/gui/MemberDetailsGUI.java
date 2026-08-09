@@ -6,8 +6,11 @@ import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.PlaceholderUtils;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.models.Guild;
 import com.guild.models.GuildMember;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -26,6 +29,20 @@ import java.util.concurrent.CompletableFuture;
  * 成员详情GUI
  */
 public class MemberDetailsGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_MEMBER_HEAD = "MEMBER_HEAD";
+    public static final String FUNC_BASIC_INFO = "BASIC_INFO";
+    public static final String FUNC_ROLE_INFO = "ROLE_INFO";
+    public static final String FUNC_TIME_INFO = "TIME_INFO";
+    public static final String FUNC_CONTRIBUTION = "CONTRIBUTION";
+    public static final String FUNC_PERM_TITLE = "PERM_TITLE";
+    public static final String FUNC_PERM_LIST = "PERM_LIST";
+    public static final String FUNC_PERM_LEVEL = "PERM_LEVEL";
+    public static final String FUNC_KICK = "KICK";
+    public static final String FUNC_PROMOTE_DEMOTE = "PROMOTE_DEMOTE";
+    public static final String FUNC_MESSAGE = "MESSAGE";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final LanguageManager languageManager;
@@ -71,6 +88,8 @@ public class MemberDetailsGUI implements GUI {
         
         // 设置返回按钮
         setupBackButton(inventory);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(viewer, inventory, getGuiType());
     }
     
     @Override
@@ -505,7 +524,52 @@ public class MemberDetailsGUI implements GUI {
                 return languageManager.getGuiMessage(viewer, "gui.member-management.member-details.basic-actions", "基础操作");
         }
     }
-    
+
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        String roleText = switch (member.getRole()) {
+            case LEADER -> languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-leader", "&c会长");
+            case OFFICER -> languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-officer", "&6官员");
+            default -> languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-member", "&f成员");
+        };
+
+        StringBuilder content = new StringBuilder();
+        content.append(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-player", "&f玩家: {name}", "{name}", member.getPlayerName())).append("\n");
+        content.append(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-role", "&f角色: {role}", "{role}", roleText)).append("\n");
+        if (member.getJoinedAt() != null) {
+            content.append(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-join-time", "&f加入时间: {time}", "{time}", member.getJoinedAt().format(com.guild.core.time.TimeProvider.FULL_FORMATTER))).append("\n");
+        }
+        String onlineStatus = isPlayerOnline(member.getPlayerUuid())
+            ? languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-online-yes", "&a是")
+            : languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-online-no", "&c否");
+        content.append(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-online", "&f在线: {status}", "{status}", onlineStatus));
+
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-title", "&6成员详情 - {member}", "{member}", member.getPlayerName()))
+            .content(content.toString())
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-kick", "&c踢出成员"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-promote-demote", "&6提升/降级"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-send-message", "&e发送消息"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.member-details.bedrock-back", "&c返回"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, viewer, () -> {
+                switch (response.clickedButtonId()) {
+                    case 0 -> handleKickMember(viewer);
+                    case 1 -> handlePromoteDemoteMember(viewer);
+                    case 2 -> handleSendMessage(viewer);
+                    case 3 -> plugin.getGuiManager().openGUI(viewer, new MemberManagementGUI(plugin, guild, viewer));
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, viewer, () ->
+                plugin.getGuiManager().openGUI(viewer, new MemberManagementGUI(plugin, guild, viewer))))
+            .build();
+
+        return BedrockFormSender.sendForm(viewer.getUniqueId(), form);
+    }
+
     /**
      * 创建物品
      */

@@ -33,6 +33,11 @@ import com.guild.sdk.event.MemberEventHandler;
 import com.guild.sdk.event.MemberRoleChangeEventData;
 import com.guild.sdk.event.MemberRoleChangeEventHandler;
 import com.guild.sdk.gui.ModuleGUIFactory;
+import com.guild.sdk.gui.ModuleGUIRegistration;
+import com.guild.sdk.gui.BedrockFormProvider;
+import com.guild.sdk.gui.GUILayoutDefinition;
+import com.guild.sdk.gui.ModuleGUIConfig;
+import com.guild.sdk.gui.AbstractModuleGUI;
 import com.guild.sdk.http.HttpClientProvider;
 import com.guild.sdk.placeholder.PlaceholderProvider;
 import java.io.File;
@@ -69,6 +74,11 @@ public class GuildPluginAPI {
     private final Map<String, Map<String, ModuleCommandHandler>> commandRegistry = new java.util.concurrent.ConcurrentHashMap<>();
     // 权限注册表 (parentCommand -> (subCommand -> permission))
     private final Map<String, Map<String, String>> permissionRegistry = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // 模块归属追踪（identifier/key → moduleId，用于按模块批量清理）
+    private final Map<String, String> placeholderOwners = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> commandOwners = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, String> guiFactoryOwners = new java.util.concurrent.ConcurrentHashMap<>();
 
     public GuildPluginAPI(GuildPlugin plugin) {
         this.plugin = plugin;
@@ -179,6 +189,12 @@ public class GuildPluginAPI {
         customGUIRegistry.put(guiId, factory);
     }
 
+    /** 注册全新的自定义 GUI 页面（带模块归属追踪，卸载时自动清理） */
+    public void registerCustomGUI(String moduleId, String guiId, ModuleGUIFactory factory) {
+        registerCustomGUI(guiId, factory);
+        guiFactoryOwners.put(guiId, moduleId);
+    }
+
     /** 注销自定义 GUI 页面（模块卸载时调用） */
     public void unregisterCustomGUI(String guiId) {
         customGUIRegistry.remove(guiId);
@@ -200,6 +216,63 @@ public class GuildPluginAPI {
         openCustomGUI(guiId, player, null);
     }
 
+    // ==================== 模块 GUI 增强注册 API ====================
+
+    /**
+     * 注册增强版自定义 GUI（支持图像绑定、布局定义、基岩表单、配置覆盖）。
+     * 旧版 registerCustomGUI(guiId, factory) 等价于 builder(guiId, factory).build()。
+     */
+    public void registerCustomGUI(ModuleGUIRegistration registration) {
+        if (registration == null) {
+            throw new IllegalArgumentException("registration cannot be null");
+        }
+        String guiId = registration.getGuiId();
+        if (customGUIRegistry.containsKey(guiId)) {
+            throw new IllegalArgumentException("guiId already registered: " + guiId);
+        }
+        // 同时注册到旧版 factory 映射（保持 openCustomGUI 兼容）
+        customGUIRegistry.put(guiId, registration.getFactory());
+        // 注册到增强注册表
+        ModuleManager mm = plugin.getServiceContainer().get(ModuleManager.class);
+        mm.getRegistry().registerCustomGUI(registration);
+    }
+
+    /**
+     * 查询模块 GUI 是否注册了基岩表单提供者。
+     */
+    public BedrockFormProvider getBedrockFormProvider(String guiId) {
+        ModuleManager mm = plugin.getServiceContainer().get(ModuleManager.class);
+        ModuleGUIRegistration reg = mm.getRegistry().getCustomGUIRegistration(guiId);
+        return reg != null ? reg.getBedrockFormProvider() : null;
+    }
+
+    /**
+     * 查询模块 GUI 是否注册了图像绑定。
+     */
+    public boolean hasModuleImageBinding(String guiId) {
+        ModuleManager mm = plugin.getServiceContainer().get(ModuleManager.class);
+        ModuleGUIRegistration reg = mm.getRegistry().getCustomGUIRegistration(guiId);
+        return reg != null && reg.getImageEntryId() != null;
+    }
+
+    /**
+     * 查询模块 GUI 的布局定义。
+     */
+    public GUILayoutDefinition getModuleGUILayout(String guiId) {
+        ModuleManager mm = plugin.getServiceContainer().get(ModuleManager.class);
+        ModuleGUIRegistration reg = mm.getRegistry().getCustomGUIRegistration(guiId);
+        return reg != null ? reg.getLayout() : null;
+    }
+
+    /**
+     * 获取模块 GUI 的配置覆盖实例。
+     */
+    public ModuleGUIConfig getModuleGUIConfig(String guiId) {
+        ModuleManager mm = plugin.getServiceContainer().get(ModuleManager.class);
+        ModuleGUIRegistration reg = mm.getRegistry().getCustomGUIRegistration(guiId);
+        return reg != null ? reg.getConfig() : null;
+    }
+
     // ==================== 命令扩展 API ====================
 
     /** 注册子命令 */
@@ -217,6 +290,14 @@ public class GuildPluginAPI {
             permissionRegistry.computeIfAbsent(parentCommand.toLowerCase(), k -> new java.util.concurrent.ConcurrentHashMap<>())
                 .put(name.toLowerCase(), permission);
         }
+    }
+
+    /** 注册子命令（带模块归属追踪，卸载时自动清理） */
+    public void registerSubCommand(String moduleId, String parentCommand, String name,
+                                   ModuleCommandHandler handler,
+                                   String permission) {
+        registerSubCommand(parentCommand, name, handler, permission);
+        commandOwners.put(parentCommand.toLowerCase() + "." + name.toLowerCase(), moduleId);
     }
 
     /** 检查是否存在子命令 */
@@ -385,6 +466,49 @@ public class GuildPluginAPI {
         onMemberRoleChangeHandlers.removeIf(h -> h.getModuleInstance() == moduleInstance);
     }
 
+    /**
+     * 移除指定模块注册的所有资源（占位符、子命令、自定义 GUI）。
+     * 由 ModuleManager 在模块卸载时调用，配合 clearModuleHandlers 使用。
+     */
+    public void clearModuleRegistrations(String moduleId) {
+        // 占位符提供者
+        placeholderOwners.entrySet().removeIf(e -> {
+            if (moduleId.equals(e.getValue())) {
+                placeholderProviders.remove(e.getKey());
+                return true;
+            }
+            return false;
+        });
+
+        // 子命令及权限
+        commandOwners.entrySet().removeIf(e -> {
+            if (moduleId.equals(e.getValue())) {
+                String[] parts = e.getKey().split("\\.", 2);
+                if (parts.length == 2) {
+                    Map<String, ModuleCommandHandler> subs = commandRegistry.get(parts[0]);
+                    if (subs != null) {
+                        subs.remove(parts[1]);
+                    }
+                    Map<String, String> perms = permissionRegistry.get(parts[0]);
+                    if (perms != null) {
+                        perms.remove(parts[1]);
+                    }
+                }
+                return true;
+            }
+            return false;
+        });
+
+        // 自定义 GUI 工厂
+        guiFactoryOwners.entrySet().removeIf(e -> {
+            if (moduleId.equals(e.getValue())) {
+                customGUIRegistry.remove(e.getKey());
+                return true;
+            }
+            return false;
+        });
+    }
+
     /** 清除所有事件处理器和自定义 GUI 注册 */
     public void clearAll() {
         onGuildCreateHandlers.clear();
@@ -398,6 +522,9 @@ public class GuildPluginAPI {
         customGUIRegistry.clear();
         commandRegistry.clear();
         permissionRegistry.clear();
+        placeholderOwners.clear();
+        commandOwners.clear();
+        guiFactoryOwners.clear();
     }
 
     // ==================== 货币 API ====================
@@ -482,6 +609,14 @@ public class GuildPluginAPI {
             return;
         }
         placeholderProviders.put(provider.getIdentifier().toLowerCase(), provider);
+    }
+
+    /** 注册自定义占位符提供者（带模块归属追踪，卸载时自动清理） */
+    public void registerPlaceholderProvider(String moduleId, PlaceholderProvider provider) {
+        registerPlaceholderProvider(provider);
+        if (provider != null && provider.getIdentifier() != null && !provider.getIdentifier().trim().isEmpty()) {
+            placeholderOwners.put(provider.getIdentifier().toLowerCase(), moduleId);
+        }
     }
 
     /** 注销占位符提供者 */

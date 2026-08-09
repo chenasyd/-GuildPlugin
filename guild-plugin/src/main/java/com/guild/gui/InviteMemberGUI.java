@@ -19,13 +19,21 @@ import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.models.Guild;
 import com.guild.models.GuildInvitation;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.util.InviteMessageUtils;
 import com.guild.util.NotifyUtils;
+
+import org.geysermc.cumulus.form.SimpleForm;
 
 /**
  * 邀请成员GUI
  */
 public class InviteMemberGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Guild guild;
@@ -66,8 +74,11 @@ public class InviteMemberGUI implements GUI {
         
         // 添加导航按钮
         setupNavigationButtons(inventory);
+
+        // 应用图像模式
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
-    
+
     @Override
     public void onClick(Player player, int slot, ItemStack clickedItem, ClickType clickType) {
         // 检查是否是玩家槽位
@@ -188,7 +199,7 @@ public class InviteMemberGUI implements GUI {
 
         // 返回按钮
         ItemStack back = createItem(
-            Material.BARRIER,
+            Material.ARROW,
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.common.back", "&c返回")),
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.invite-member.back-to-settings", "&7返回工会设置"))
         );
@@ -247,7 +258,70 @@ public class InviteMemberGUI implements GUI {
                 });
         });
     }
-    
+
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockInviteList(player, 0);
+        return true;
+    }
+
+    private void sendBedrockInviteList(Player player, int page) {
+        if (onlinePlayers.isEmpty()) {
+            SimpleForm form = SimpleForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.invite-member.bedrock-title", "&6邀请成员"))
+                .content(languageManager.getGuiColoredMessage(player, "gui.invite-member.bedrock-no-players", "&f当前没有可邀请的在线玩家"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-back", "&c返回"))
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                    plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player))))
+                .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                    plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player))))
+                .build();
+            BedrockFormSender.sendForm(player.getUniqueId(), form);
+            return;
+        }
+
+        final int itemsPerPage = 10;
+        int totalPages = (onlinePlayers.size() - 1) / itemsPerPage;
+        final int safePage = Math.max(0, Math.min(page, totalPages));
+        final int startIndex = safePage * itemsPerPage;
+        int endIndex = Math.min(startIndex + itemsPerPage, onlinePlayers.size());
+        final int playerCount = endIndex - startIndex;
+
+        SimpleForm.Builder builder = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.invite-member.bedrock-title-page", "&6邀请成员 - 第{page}页", "{page}", String.valueOf(safePage + 1)))
+            .content(languageManager.getGuiColoredMessage(player, "gui.invite-member.bedrock-player-list", "&f在线玩家 (共{count}人)", "{count}", String.valueOf(onlinePlayers.size())));
+
+        for (int i = startIndex; i < endIndex; i++) {
+            builder.button("§a" + onlinePlayers.get(i).getName());
+        }
+
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-prev-page", "&e上一页"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-next-page", "&e下一页"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-back", "&c返回"));
+
+        builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+            int clicked = response.clickedButtonId();
+            if (clicked < playerCount) {
+                Player target = onlinePlayers.get(startIndex + clicked);
+                handleInvitePlayer(player, target);
+            } else if (clicked == playerCount) {
+                sendBedrockInviteList(player, safePage - 1);
+            } else if (clicked == playerCount + 1) {
+                sendBedrockInviteList(player, safePage + 1);
+            } else {
+                plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player));
+            }
+        }));
+
+        builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+            plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player))));
+
+        BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+    }
+
     /**
      * 创建物品
      */

@@ -16,9 +16,12 @@ import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.module.ModuleManager;
 import com.guild.core.module.hook.GUIExtensionHook;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.ScheduledTaskHandle;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.core.utils.ServerUtils;
 import com.guild.core.language.LanguageManager;
 import com.guild.models.Guild;
@@ -44,6 +47,21 @@ public class GuildSettingsGUI implements GUI {
 
     /** GUI 类型标识符（用于扩展点注册） */
     public static final String GUI_TYPE = "GuildSettingsGUI";
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_OVERVIEW = "OVERVIEW";
+    public static final String FUNC_TEXT_EDIT = "TEXT_EDIT";
+    public static final String FUNC_SET_HOME = "SET_HOME";
+    public static final String FUNC_MEMBER_MGMT = "MEMBER_MGMT";
+    public static final String FUNC_GUILD_FUNDS = "GUILD_FUNDS";
+    public static final String FUNC_LOGS = "LOGS";
+    public static final String FUNC_RESERVED = "RESERVED";
+    public static final String FUNC_HOME_TELEPORT = "HOME_TELEPORT";
+    public static final String FUNC_LEAVE = "LEAVE";
+    public static final String FUNC_DELETE = "DELETE";
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_BACK = "BACK";
 
     /** 模块页面每页可容纳的最大按钮数（中间区域可用槽位数：7列x4行=28个） */
     private static final int MODULE_BUTTONS_PER_PAGE = 28;
@@ -98,7 +116,61 @@ public class GuildSettingsGUI implements GUI {
     public int getSize() {
         return 54;
     }
-    
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        String name = guild.getName() != null ? guild.getName() : languageManager.getGuiColoredMessage(player, "gui.guild-settings.overview-no-name", "无名称");
+        String tag = guild.getTag() != null ? "[" + guild.getTag() + "]" : languageManager.getGuiColoredMessage(player, "gui.guild-settings.overview-no-tag", "无标签");
+        String desc = guild.getDescription() != null ? guild.getDescription() : languageManager.getGuiColoredMessage(player, "gui.guild-settings.overview-no-desc", "无描述");
+        String homeStatus = guild.hasHome() ? languageManager.getGuiColoredMessage(player, "gui.guild-settings.overview-home-set", "&a已设置") : languageManager.getGuiColoredMessage(player, "gui.guild-settings.overview-home-not-set", "&c未设置");
+
+        String content = languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-content",
+                "&6工会概览\n&f名称: &e{guild_name}\n&f标签: &e{guild_tag}\n&f描述: {guild_desc}\n&f工会家: {home_status}",
+                "{guild_name}", name, "{guild_tag}", tag, "{guild_desc}", desc, "{home_status}", homeStatus);
+
+        SimpleForm form = SimpleForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.guild-settings.guild-settings-title", "&6工会设置 - {guild_name}", "{guild_name}", name))
+                .content(content)
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-change-name", "&e修改名称"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-change-description", "&e修改描述"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-change-tag", "&e修改标签"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.set-home", "&b设置工会家"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.member-mgmt", "&a成员管理"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-kick-member", "&c踢出成员"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-promote-demote", "&e提升/降级"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.guild-funds", "&a工会资金"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.logs", "&6工会日志"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.home-teleport", "&d工会家传送"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.leave", "&c离开工会"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.delete", "&4删除工会"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-settings.bedrock-back-to-main", "&f返回主菜单"))
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    switch (response.clickedButtonId()) {
+                        case 0 -> handleChangeName(player);
+                        case 1 -> handleChangeDescription(player);
+                        case 2 -> handleChangeTag(player);
+                        case 3 -> handleSetHome(player);
+                        case 4 -> plugin.getGuiManager().openGUI(player,
+                                new MemberManagementGUI(plugin, guild, player));
+                        case 5 -> handleKickMember(player);
+                        case 6 -> plugin.getGuiManager().openGUI(player,
+                                new PromoteMemberGUI(plugin, guild, player));
+                        case 7 -> handleGuildFunds(player);
+                        case 8 -> handleGuildLogs(player);
+                        case 9 -> handleHomeTeleport(player);
+                        case 10 -> handleLeaveGuild(player);
+                        case 11 -> handleDeleteGuild(player);
+                        case 12 -> plugin.getGuiManager().openGUI(player,
+                                new MainGuildGUI(plugin, player));
+                    }
+                }))
+                .build();
+
+        return BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
     @Override
     public void setupInventory(Inventory inventory) {
         fillBorder(inventory);
@@ -117,7 +189,7 @@ public class GuildSettingsGUI implements GUI {
             setupPaginationButtons(inventory);
         }
 
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
 
     /**

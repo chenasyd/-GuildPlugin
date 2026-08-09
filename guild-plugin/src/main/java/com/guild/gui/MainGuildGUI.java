@@ -16,7 +16,10 @@ import com.guild.core.gui.GUI;
 import com.guild.core.gui.layout.GuiImageLayoutConfig;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.CompatibleScheduler;
+
+import org.geysermc.cumulus.form.SimpleForm;
 
 /**
  * 主工会GUI - 七个主要入口
@@ -57,11 +60,41 @@ public class MainGuildGUI implements GUI {
     public int getSize() {
         return 54;
     }
-    
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        SimpleForm form = SimpleForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.main-menu.title", "&6工会系统"))
+                .content(languageManager.getGuiColoredMessage(player, "gui.main-menu.bedrock-content", "&f选择一个功能："))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.create-guild.name", "&a创建工会"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.guild-info.name", "&e工会信息"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.member-management.name", "&e成员管理"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.application-management.name", "&e申请管理"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.guild-settings.name", "&e工会设置"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.guild-list.name", "&e工会列表"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.main-menu.guild-relations.name", "&e工会关系"))
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    switch (response.clickedButtonId()) {
+                        case 0 -> openCreateGuildGUI(player);
+                        case 1 -> openGuildInfoGUI(player);
+                        case 2 -> openMemberManagementGUI(player);
+                        case 3 -> openApplicationManagementGUI(player);
+                        case 4 -> openGuildSettingsGUI(player);
+                        case 5 -> openGuildListGUI(player);
+                        case 6 -> openGuildRelationsGUI(player);
+                    }
+                }))
+                .build();
+
+        return BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
     @Override
     public void setupInventory(Inventory inventory) {
-        // 图像布局模式：透明载体 + 多槽位
-        if (plugin.getGuiManager().isImageLayoutActive(getGuiType())) {
+        // 图像布局模式：透明载体 + 多槽位（基岩版玩家跳过）
+        if (plugin.getGuiManager().isImageLayoutActive(player, getGuiType())) {
             setupImageLayout(inventory);
             return;
         }
@@ -219,8 +252,8 @@ public class MainGuildGUI implements GUI {
     
     @Override
     public void onClick(Player player, int slot, ItemStack clickedItem, ClickType clickType) {
-        // 图像布局模式：通过配置反查功能
-        if (plugin.getGuiManager().isImageLayoutActive(getGuiType())) {
+        // 图像布局模式：通过配置反查功能（基岩版玩家跳过）
+        if (plugin.getGuiManager().isImageLayoutActive(player, getGuiType())) {
             GuiImageLayoutConfig layoutConfig = plugin.getGuiManager().getImageLayoutConfig();
             String func = layoutConfig.getFunctionAtSlot(getGuiType(), slot);
             if (func == null) return;

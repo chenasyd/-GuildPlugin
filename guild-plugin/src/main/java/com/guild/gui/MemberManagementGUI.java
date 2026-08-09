@@ -17,14 +17,27 @@ import com.guild.core.gui.GUI;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.PlaceholderUtils;
 import com.guild.core.language.LanguageManager;
+import com.guild.core.geyser.BedrockFormSender;
+import com.guild.core.utils.CompatibleScheduler;
 import com.guild.models.Guild;
 import com.guild.models.GuildMember;
+
+import org.geysermc.cumulus.form.SimpleForm;
 
 /**
  * 成员管理GUI
  */
 public class MemberManagementGUI implements GUI {
-    
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_INVITE = "INVITE";
+    public static final String FUNC_KICK = "KICK";
+    public static final String FUNC_PROMOTE = "PROMOTE";
+    public static final String FUNC_DEMOTE = "DEMOTE";
+    public static final String FUNC_BACK = "BACK";
+
     private final GuildPlugin plugin;
     private final Guild guild;
     private final Player player;
@@ -182,6 +195,7 @@ public class MemberManagementGUI implements GUI {
                     slotIndex += 2;
                 }
             }
+            plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
         });
     }
     
@@ -511,7 +525,117 @@ public class MemberManagementGUI implements GUI {
     private void refreshInventory(Player player) {
         plugin.getGuiManager().refreshGUI(player);
     }
-    
+
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockMemberList(player, 0);
+        return true;
+    }
+
+    private void sendBedrockMemberList(Player player, int page) {
+        plugin.getGuildService().getGuildMembersAsync(guild.getId()).thenAccept(members -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (members == null || members.isEmpty()) {
+                    SimpleForm form = SimpleForm.builder()
+                        .title(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-title", "&6成员管理"))
+                        .content(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-no-members", "&f工会中还没有成员"))
+                        .button(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-invite", "&a邀请成员"))
+                        .button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-back", "&c返回"))
+                        .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                            if (response.clickedButtonId() == 0) {
+                                plugin.getGuiManager().openGUI(player, new InviteMemberGUI(plugin, guild, player));
+                            } else {
+                                plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                            }
+                        }))
+                        .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                            plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player))))
+                        .build();
+                    BedrockFormSender.sendForm(player.getUniqueId(), form);
+                    return;
+                }
+
+                final int itemsPerPage = 10;
+                int totalPages = (members.size() - 1) / itemsPerPage;
+                final int safePage = Math.max(0, Math.min(page, totalPages));
+                final int startIndex = safePage * itemsPerPage;
+                int endIndex = Math.min(startIndex + itemsPerPage, members.size());
+                final int memberCount = endIndex - startIndex;
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-title-page", "&6成员管理 - 第{page}页", "{page}", String.valueOf(safePage + 1)))
+                    .content(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-member-list", "&f成员列表 (共{count}人)", "{count}", String.valueOf(members.size())));
+
+                for (int i = startIndex; i < endIndex; i++) {
+                    GuildMember m = members.get(i);
+                    String roleColor = switch (m.getRole()) {
+                        case LEADER -> "§c";
+                        case OFFICER -> "§6";
+                        default -> "§f";
+                    };
+                    builder.button(roleColor + m.getPlayerName());
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-invite", "&a邀请成员"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-prev-page", "&e上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-next-page", "&e下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-back", "&c返回"));
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int clicked = response.clickedButtonId();
+                    if (clicked < memberCount) {
+                        GuildMember m = members.get(startIndex + clicked);
+                        sendBedrockMemberActions(player, m);
+                    } else if (clicked == memberCount) {
+                        plugin.getGuiManager().openGUI(player, new InviteMemberGUI(plugin, guild, player));
+                    } else if (clicked == memberCount + 1) {
+                        sendBedrockMemberList(player, safePage - 1);
+                    } else if (clicked == memberCount + 2) {
+                        sendBedrockMemberList(player, safePage + 1);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                    }
+                }));
+
+                builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                    plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player))));
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    private void sendBedrockMemberActions(Player player, GuildMember member) {
+        String roleText = switch (member.getRole()) {
+            case LEADER -> languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-leader", "&c会长");
+            case OFFICER -> languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-officer", "&6官员");
+            default -> languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-member", "&f成员");
+        };
+
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-actions-title", "&6成员操作 - {member}", "{member}", member.getPlayerName()))
+            .content(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-role-label", "&f角色: {role}", "{role}", roleText))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-view-details", "&e查看详情"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-kick", "&c踢出成员"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-promote-demote", "&6提升/降级"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.member-management.bedrock-back-to-list", "&c返回列表"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                switch (response.clickedButtonId()) {
+                    case 0 -> plugin.getGuiManager().openGUI(player, new MemberDetailsGUI(plugin, guild, member, player));
+                    case 1 -> handleKickMemberDirect(player, member);
+                    case 2 -> handlePromoteDemoteMember(player, member);
+                    case 3 -> sendBedrockMemberList(player, 0);
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                sendBedrockMemberList(player, 0)))
+            .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
     /**
      * 创建物品
      */

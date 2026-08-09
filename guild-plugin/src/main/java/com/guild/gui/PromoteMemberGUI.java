@@ -4,8 +4,12 @@ import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
+import com.guild.core.geyser.BedrockFormSender;
+import com.guild.core.utils.CompatibleScheduler;
 import com.guild.models.Guild;
 import com.guild.models.GuildMember;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
@@ -22,6 +26,11 @@ import java.util.concurrent.CompletableFuture;
  * 提升成员GUI
  */
 public class PromoteMemberGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final LanguageManager languageManager;
@@ -70,8 +79,11 @@ public class PromoteMemberGUI implements GUI {
         
         // 添加导航按钮
         setupNavigationButtons(inventory);
+
+        // 应用图像模式
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
-    
+
     @Override
     public void onClick(Player player, int slot, ItemStack clickedItem, ClickType clickType) {
         // 检查是否是成员槽位
@@ -192,7 +204,7 @@ public class PromoteMemberGUI implements GUI {
 
         // 返回按钮
         ItemStack back = createItem(
-            Material.BARRIER,
+            Material.ARROW,
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.common.back", "&c返回")),
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.common.member-operation.back-to-settings", "&7返回工会设置"))
         );
@@ -252,7 +264,79 @@ public class PromoteMemberGUI implements GUI {
             }
         });
     }
-    
+
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockPromoteList(player, 0);
+        return true;
+    }
+
+    private void sendBedrockPromoteList(Player player, int page) {
+        plugin.getGuildService().getGuildMembersAsync(guild.getId()).thenAccept(memberList -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                List<GuildMember> promotable = memberList.stream()
+                    .filter(m -> !m.getPlayerUuid().equals(guild.getLeaderUuid()))
+                    .filter(m -> m.getRole() != GuildMember.Role.OFFICER)
+                    .collect(java.util.stream.Collectors.toList());
+
+                if (promotable.isEmpty()) {
+                    SimpleForm form = SimpleForm.builder()
+                        .title(languageManager.getGuiColoredMessage(player, "gui.promote-member.bedrock-title", "&6提升成员"))
+                        .content(languageManager.getGuiColoredMessage(player, "gui.promote-member.bedrock-no-members", "&f没有可提升的成员"))
+                        .button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-back", "&c返回"))
+                        .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                            plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player))))
+                        .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                            plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player))))
+                        .build();
+                    BedrockFormSender.sendForm(player.getUniqueId(), form);
+                    return;
+                }
+
+                final int itemsPerPage = 10;
+                int totalPages = (promotable.size() - 1) / itemsPerPage;
+                final int safePage = Math.max(0, Math.min(page, totalPages));
+                final int startIndex = safePage * itemsPerPage;
+                int endIndex = Math.min(startIndex + itemsPerPage, promotable.size());
+                final int memberCount = endIndex - startIndex;
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.promote-member.bedrock-title-page", "&6提升成员 - 第{page}页", "{page}", String.valueOf(safePage + 1)))
+                    .content(languageManager.getGuiColoredMessage(player, "gui.promote-member.bedrock-content", "&f选择要提升为官员的成员"));
+
+                for (int i = startIndex; i < endIndex; i++) {
+                    builder.button("§6" + promotable.get(i).getPlayerName());
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-prev-page", "&e上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-next-page", "&e下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.common.bedrock-back", "&c返回"));
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int clicked = response.clickedButtonId();
+                    if (clicked < memberCount) {
+                        GuildMember m = promotable.get(startIndex + clicked);
+                        handlePromoteMember(player, m);
+                    } else if (clicked == memberCount) {
+                        sendBedrockPromoteList(player, safePage - 1);
+                    } else if (clicked == memberCount + 1) {
+                        sendBedrockPromoteList(player, safePage + 1);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player));
+                    }
+                }));
+
+                builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                    plugin.getGuiManager().openGUI(player, new MemberManagementGUI(plugin, guild, player))));
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
     /**
      * 创建物品
      */

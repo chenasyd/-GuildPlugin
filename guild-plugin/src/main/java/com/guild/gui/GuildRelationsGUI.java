@@ -6,9 +6,12 @@ import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.PlaceholderUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.language.LanguageManager;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.models.Guild;
 import com.guild.models.GuildMember;
 import com.guild.models.GuildRelation;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -26,6 +29,13 @@ import java.util.concurrent.CompletableFuture;
  * 工会关系GUI - 管理工会关系
  */
 public class GuildRelationsGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_CREATE_RELATION = "CREATE_RELATION";
+    public static final String FUNC_PAGE_INFO = "PAGE_INFO";
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Guild guild;
@@ -71,10 +81,10 @@ public class GuildRelationsGUI implements GUI {
                 
                 // 添加分页按钮
                 addPaginationButtons(inventory);
+
+                plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
             });
         });
-
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
     }
     
     @Override
@@ -276,7 +286,7 @@ public class GuildRelationsGUI implements GUI {
 
         // 返回按钮 (槽位49)
         ItemStack backButton = createItem(
-            Material.BARRIER,
+            Material.ARROW,
             ColorUtils.colorize("&c" + languageManager.getGuiMessage(player, "gui.common.back", "返回")),
             ColorUtils.colorize("&7" + languageManager.getGuiMessage(player, "gui.guild-relations.back-to-menu", "返回主菜单"))
         );
@@ -475,6 +485,215 @@ public class GuildRelationsGUI implements GUI {
         plugin.getGuiManager().openGUI(player, createRelationGUI);
     }
     
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockRelationList(player, 0);
+        return true;
+    }
+
+    private void sendBedrockRelationList(Player player, int page) {
+        loadRelations().thenAccept(relationsList -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (relationsList == null || relationsList.isEmpty()) {
+                    SimpleForm form = SimpleForm.builder()
+                        .title(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-title", "&6工会关系"))
+                        .content(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-empty", "&f当前没有任何工会关系"))
+                        .button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-create-relation", "&a创建关系"))
+                        .button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-back", "&c返回"))
+                        .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                            if (response.clickedButtonId() == 0) {
+                                plugin.getGuiManager().openGUI(player, new CreateRelationGUI(plugin, guild, player));
+                            } else {
+                                plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                            }
+                        }))
+                        .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                            plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player))))
+                        .build();
+                    BedrockFormSender.sendForm(player.getUniqueId(), form);
+                    return;
+                }
+
+                final int bedrockPerPage = 10;
+                int totalPages = (relationsList.size() - 1) / bedrockPerPage;
+                final int safePage = Math.max(0, Math.min(page, totalPages));
+                final int startIndex = safePage * bedrockPerPage;
+                int endIndex = Math.min(startIndex + bedrockPerPage, relationsList.size());
+                final int relCount = endIndex - startIndex;
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-title-page", "&6工会关系 - 第{page}页", "{page}", String.valueOf(safePage + 1)))
+                    .content(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-total", "&f共{count}个关系", "{count}", String.valueOf(relationsList.size())));
+
+                for (int i = startIndex; i < endIndex; i++) {
+                    GuildRelation rel = relationsList.get(i);
+                    String otherName = rel.getOtherGuildName(guild.getId());
+                    String color = rel.getType().getColor();
+                    builder.button(ColorUtils.colorize(color + otherName + " - " + rel.getType().getDisplayName()).replace("§7", "§f"));
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-create-relation", "&a创建关系"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-prev-page", "&e上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-next-page", "&e下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-back", "&c返回"));
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int clicked = response.clickedButtonId();
+                    if (clicked < relCount) {
+                        GuildRelation rel = relationsList.get(startIndex + clicked);
+                        sendBedrockRelationActions(player, rel);
+                    } else if (clicked == relCount) {
+                        plugin.getGuiManager().openGUI(player, new CreateRelationGUI(plugin, guild, player));
+                    } else if (clicked == relCount + 1) {
+                        sendBedrockRelationList(player, safePage - 1);
+                    } else if (clicked == relCount + 2) {
+                        sendBedrockRelationList(player, safePage + 1);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                    }
+                }));
+
+                builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                    plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player))));
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    private void sendBedrockRelationActions(Player player, GuildRelation relation) {
+        String otherName = relation.getOtherGuildName(guild.getId());
+        GuildRelation.RelationStatus status = relation.getStatus();
+        GuildRelation.RelationType type = relation.getType();
+
+        SimpleForm.Builder builder = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-actions-title", "&6关系操作 - {guild}", "{guild}", otherName))
+            .content(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-actions-content", "&f类型: {type}\n&f状态: {status}", "{type}", type.getDisplayName(), "{status}", status.getDisplayName()));
+
+        List<String> actionTypes = new ArrayList<>();
+
+        if (status == GuildRelation.RelationStatus.PENDING) {
+            if (relation.getInitiatorUuid().equals(player.getUniqueId())) {
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-cancel-relation", "&c取消关系"));
+                actionTypes.add("cancel");
+            } else {
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-accept-relation", "&a接受关系"));
+                actionTypes.add("accept");
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-reject-relation", "&c拒绝关系"));
+                actionTypes.add("reject");
+            }
+        } else if (status == GuildRelation.RelationStatus.ACTIVE) {
+            if (type == GuildRelation.RelationType.TRUCE) {
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-end-truce", "&e结束停战"));
+                actionTypes.add("end_truce");
+            } else if (type == GuildRelation.RelationType.WAR) {
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-propose-truce", "&e提议停战"));
+                actionTypes.add("propose_truce");
+            } else {
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-delete-relation", "&c删除关系"));
+                actionTypes.add("delete");
+            }
+        }
+
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-back-to-list", "&e返回列表"));
+
+        final int actionCount = actionTypes.size();
+        builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+            int clicked = response.clickedButtonId();
+            if (clicked < actionCount) {
+                switch (actionTypes.get(clicked)) {
+                    case "accept" -> bedrockUpdateRelation(player, relation, GuildRelation.RelationStatus.ACTIVE, languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.accept-success", "&a已接受与 {guild} 的关系！", "{guild}", otherName));
+                    case "reject" -> bedrockUpdateRelation(player, relation, GuildRelation.RelationStatus.CANCELLED, languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.reject-success", "&c已拒绝与 {guild} 的关系！", "{guild}", otherName));
+                    case "cancel" -> bedrockUpdateRelation(player, relation, GuildRelation.RelationStatus.CANCELLED, languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.cancel-success", "&c已取消与 {guild} 的关系！", "{guild}", otherName));
+                    case "end_truce" -> bedrockEndTruce(player, relation);
+                    case "propose_truce" -> bedrockProposeTruce(player, relation);
+                    case "delete" -> bedrockDeleteRelation(player, relation);
+                }
+            } else {
+                sendBedrockRelationList(player, 0);
+            }
+        }));
+
+        builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+            sendBedrockRelationList(player, 0)));
+
+        BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+    }
+
+    private void bedrockUpdateRelation(Player player, GuildRelation relation, GuildRelation.RelationStatus newStatus, String successMsg) {
+        plugin.getGuildService().updateGuildRelationStatusAsync(relation.getId(), newStatus).thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (success) {
+                    player.sendMessage(successMsg);
+                    sendBedrockRelationList(player, 0);
+                } else {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.common.operation-failed", "&c操作失败！"));
+                }
+            });
+        });
+    }
+
+    private void bedrockEndTruce(Player player, GuildRelation relation) {
+        GuildRelation newRelation = new GuildRelation(
+            relation.getGuild1Id(), relation.getGuild2Id(),
+            relation.getGuild1Name(), relation.getGuild2Name(),
+            GuildRelation.RelationType.NEUTRAL, player.getUniqueId(), player.getName()
+        );
+        plugin.getGuildService().createGuildRelationAsync(
+            newRelation.getGuild1Id(), newRelation.getGuild2Id(),
+            newRelation.getGuild1Name(), newRelation.getGuild2Name(),
+            newRelation.getType(), newRelation.getInitiatorUuid(), newRelation.getInitiatorName()
+        ).thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (success) {
+                    plugin.getGuildService().deleteGuildRelationAsync(relation.getId());
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.guild-relations.bedrock-truce-ended", "&a与 {guild} 的停战已结束！", "{guild}", relation.getOtherGuildName(guild.getId())));
+                    sendBedrockRelationList(player, 0);
+                } else {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.truce-end-failed", "&c结束停战失败！"));
+                }
+            });
+        });
+    }
+
+    private void bedrockProposeTruce(Player player, GuildRelation relation) {
+        GuildRelation truceRelation = new GuildRelation(
+            relation.getGuild1Id(), relation.getGuild2Id(),
+            relation.getGuild1Name(), relation.getGuild2Name(),
+            GuildRelation.RelationType.TRUCE, player.getUniqueId(), player.getName()
+        );
+        plugin.getGuildService().createGuildRelationAsync(
+            truceRelation.getGuild1Id(), truceRelation.getGuild2Id(),
+            truceRelation.getGuild1Name(), truceRelation.getGuild2Name(),
+            truceRelation.getType(), truceRelation.getInitiatorUuid(), truceRelation.getInitiatorName()
+        ).thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (success) {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.truce-proposed", "&e已向 {guild} 提议停战！", "{guild}", relation.getOtherGuildName(guild.getId())));
+                    sendBedrockRelationList(player, 0);
+                } else {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.truce-propose-failed", "&c提议停战失败！"));
+                }
+            });
+        });
+    }
+
+    private void bedrockDeleteRelation(Player player, GuildRelation relation) {
+        plugin.getGuildService().deleteGuildRelationAsync(relation.getId()).thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (success) {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.delete-success", "&a已删除与 {guild} 的关系！", "{guild}", relation.getOtherGuildName(guild.getId())));
+                    sendBedrockRelationList(player, 0);
+                } else {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.guild-relations.relations.delete-failed", "&c删除关系失败！"));
+                }
+            });
+        });
+    }
+
     /**
      * 刷新库存
      */

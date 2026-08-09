@@ -12,6 +12,10 @@ import com.guild.sdk.event.MemberEventHandler;
 import com.guild.sdk.event.MemberRoleChangeEventData;
 import com.guild.sdk.event.MemberRoleChangeEventHandler;
 import com.guild.sdk.gui.ModuleGUIFactory;
+import com.guild.sdk.gui.ModuleGUIRegistration;
+import com.guild.sdk.gui.BedrockFormProvider;
+import com.guild.sdk.gui.GUILayoutDefinition;
+import com.guild.sdk.gui.ModuleGUIConfig;
 import com.guild.sdk.http.HttpClientProvider;
 import com.guild.sdk.placeholder.PlaceholderProvider;
 import org.bukkit.entity.Player;
@@ -64,7 +68,16 @@ public class GuildPluginAPI {
                                   GUIExtensionHook.GUIClickAction handler) {
     }
 
+    public void registerGUIButton(String guiType, int slot, ItemStack item, String moduleId,
+                                  GUIExtensionHook.GUIClickAction handler,
+                                  String displayNameKey, String... loreKeys) {
+    }
+
     public void registerCustomGUI(String guiId, ModuleGUIFactory factory) {
+    }
+
+    /** 注册自定义 GUI（带模块归属追踪） */
+    public void registerCustomGUI(String moduleId, String guiId, ModuleGUIFactory factory) {
     }
 
     public void unregisterCustomGUI(String guiId) {
@@ -76,7 +89,64 @@ public class GuildPluginAPI {
     public void openCustomGUI(String guiId, Player player) {
     }
 
+    // ═══ Enhanced Module GUI Registration API ═══
+
+    /**
+     * Register a custom GUI with enhanced capabilities (image binding, layout,
+     * Bedrock form, config override). The legacy registerCustomGUI(guiId, factory)
+     * is equivalent to registerCustomGUI(builder(guiId, factory).build()).
+     *
+     * @param registration the full registration descriptor
+     */
+    public void registerCustomGUI(ModuleGUIRegistration registration) {
+    }
+
+    /**
+     * Query the Bedrock form provider registered for a module GUI.
+     * Called internally by GUIManager; modules generally don't need this.
+     *
+     * @param guiId GUI identifier
+     * @return provider, or null if none registered
+     */
+    public BedrockFormProvider getBedrockFormProvider(String guiId) {
+        return null;
+    }
+
+    /**
+     * Query whether a module GUI has an image binding registered.
+     *
+     * @param guiId GUI identifier
+     * @return true if image binding exists
+     */
+    public boolean hasModuleImageBinding(String guiId) {
+        return false;
+    }
+
+    /**
+     * Query the layout definition for a module GUI.
+     *
+     * @param guiId GUI identifier
+     * @return layout definition, or null
+     */
+    public GUILayoutDefinition getModuleGUILayout(String guiId) {
+        return null;
+    }
+
+    /**
+     * Get the config override instance for a module GUI.
+     *
+     * @param guiId GUI identifier
+     * @return config instance, or null
+     */
+    public ModuleGUIConfig getModuleGUIConfig(String guiId) {
+        return null;
+    }
+
     public void registerSubCommand(String parentCommand, String name, ModuleCommandHandler handler, String permission) {
+    }
+
+    /** 注册子命令（带模块归属追踪） */
+    public void registerSubCommand(String moduleId, String parentCommand, String name, ModuleCommandHandler handler, String permission) {
     }
 
     public void onGuildCreate(GuildEventHandler handler) {
@@ -272,6 +342,14 @@ public class GuildPluginAPI {
     /** 注册自定义占位符提供者 */
     public void registerPlaceholderProvider(PlaceholderProvider provider) { }
 
+    /** 注册自定义占位符提供者（带模块归属追踪） */
+    public void registerPlaceholderProvider(String moduleId, PlaceholderProvider provider) { }
+
     /** 注销占位符提供者 */
     public void unregisterPlaceholderProvider(String identifier) { }
+
+    // ==================== 模块清理 ====================
+
+    /** 移除指定模块注册的所有资源（占位符、子命令、自定义 GUI） */
+    public void clearModuleRegistrations(String moduleId) { }
 }

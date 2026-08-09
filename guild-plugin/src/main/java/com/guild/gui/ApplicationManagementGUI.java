@@ -6,8 +6,11 @@ import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.PlaceholderUtils;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.models.Guild;
 import com.guild.models.GuildApplication;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -24,6 +27,13 @@ import java.util.List;
  * 申请管理GUI
  */
 public class ApplicationManagementGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_PENDING = "PENDING";
+    public static final String FUNC_HISTORY = "HISTORY";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Player player;
@@ -61,6 +71,10 @@ public class ApplicationManagementGUI implements GUI {
         
         // 加载申请列表
         loadApplications(inventory);
+
+        // 同步处理：立即移除边框并转换已放置的功能物品（49, 51）
+        // 异步回调中会再次调用以处理异步放置的物品（47, 列表内容）
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
     
     @Override
@@ -115,6 +129,7 @@ public class ApplicationManagementGUI implements GUI {
             );
             CompatibleScheduler.runTask(plugin, player, () -> {
                 inventory.setItem(47, pendingApplications);
+                plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
             });
         });
         
@@ -175,6 +190,7 @@ public class ApplicationManagementGUI implements GUI {
                 
                 // 显示当前页的申请
                 displayApplications(inventory, applications);
+                plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
             });
         });
     }
@@ -208,6 +224,7 @@ public class ApplicationManagementGUI implements GUI {
                 
                 // 显示当前页的申请
                 displayApplications(inventory, applications);
+                plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
             });
         });
     }
@@ -463,6 +480,158 @@ public class ApplicationManagementGUI implements GUI {
         });
     }
     
+    // ── 基岩版表单 ──
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockApplicationList(player, 0, false);
+        return true;
+    }
+
+    private void sendBedrockApplicationList(Player player, int page, boolean history) {
+        java.util.concurrent.CompletableFuture<List<GuildApplication>> future = history
+            ? plugin.getGuildService().getApplicationHistoryAsync(guild.getId())
+            : plugin.getGuildService().getPendingApplicationsAsync(guild.getId());
+        future.thenAccept(applications -> CompatibleScheduler.runTask(plugin, player, () -> {
+            if (applications == null || applications.isEmpty()) {
+                String emptyMsg = history
+                    ? languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-empty-history", "&f没有申请历史记录")
+                    : languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-empty-pending", "&f没有待处理的申请");
+                SimpleForm form = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-title", "&6申请管理"))
+                    .content(emptyMsg)
+                    .button(history
+                        ? languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-pending-btn", "&e待处理申请")
+                        : languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-history-btn", "&e申请历史"))
+                    .button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-back", "&c返回"))
+                    .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                        if (response.clickedButtonId() == 0) {
+                            sendBedrockApplicationList(player, 0, !history);
+                        } else {
+                            plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                        }
+                    }))
+                    .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                        plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player))))
+                    .build();
+                BedrockFormSender.sendForm(player.getUniqueId(), form);
+                return;
+            }
+
+            final int itemsPerPage = 10;
+            int totalPages = (applications.size() - 1) / itemsPerPage;
+            final int safePage = Math.max(0, Math.min(page, totalPages));
+            final int startIndex = safePage * itemsPerPage;
+            int endIndex = Math.min(startIndex + itemsPerPage, applications.size());
+            final int appCount = endIndex - startIndex;
+            final boolean isHistory = history;
+
+            String modeText = history
+                ? languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-mode-history", "申请历史")
+                : languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-mode-pending", "待处理申请");
+            SimpleForm.Builder builder = SimpleForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-title-page", "&6申请管理 - {mode} 第{page}页", "{mode}", modeText, "{page}", String.valueOf(safePage + 1)))
+                .content(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-total", "&f共{count}条记录", "{count}", String.valueOf(applications.size())));
+
+            for (int i = startIndex; i < endIndex; i++) {
+                GuildApplication app = applications.get(i);
+                String statusColor = switch (app.getStatus()) {
+                    case PENDING -> "§e";
+                    case APPROVED -> "§a";
+                    case REJECTED -> "§c";
+                    default -> "§f";
+                };
+                builder.button(statusColor + app.getPlayerName());
+            }
+
+            builder.button(history
+                ? languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-pending-btn", "&e待处理申请")
+                : languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-history-btn", "&e申请历史"));
+            builder.button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-prev-page", "&e上一页"));
+            builder.button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-next-page", "&e下一页"));
+            builder.button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-back", "&c返回"));
+
+            builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                int clicked = response.clickedButtonId();
+                if (clicked < appCount) {
+                    GuildApplication app = applications.get(startIndex + clicked);
+                    if (isHistory) {
+                        player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-applicant", "&f申请人: {name}", "{name}", app.getPlayerName()));
+                        player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-status", "&f状态: {status}", "{status}", app.getStatus().name()));
+                        if (app.getMessage() != null && !app.getMessage().isEmpty()) {
+                            player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-message", "&f留言: {msg}", "{msg}", app.getMessage()));
+                        }
+                        sendBedrockApplicationList(player, safePage, true);
+                    } else {
+                        sendBedrockApplicationActions(player, app);
+                    }
+                } else if (clicked == appCount) {
+                    sendBedrockApplicationList(player, 0, !isHistory);
+                } else if (clicked == appCount + 1) {
+                    sendBedrockApplicationList(player, safePage - 1, isHistory);
+                } else if (clicked == appCount + 2) {
+                    sendBedrockApplicationList(player, safePage + 1, isHistory);
+                } else {
+                    plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                }
+            }));
+
+            builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player))));
+
+            BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+        }));
+    }
+
+    private void sendBedrockApplicationActions(Player player, GuildApplication application) {
+        String msg = application.getMessage() != null && !application.getMessage().isEmpty()
+            ? application.getMessage() : languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-no-message", "无");
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-actions-title", "&6申请处理 - {name}", "{name}", application.getPlayerName()))
+            .content(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-actions-content", "&f申请人: {name}\n&f留言: {msg}", "{name}", application.getPlayerName(), "{msg}", msg))
+            .button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-accept", "&a接受申请"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-reject", "&c拒绝申请"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.application-mgmt.bedrock-back-to-list", "&e返回列表"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                switch (response.clickedButtonId()) {
+                    case 0 -> bedrockProcessApplication(player, application, GuildApplication.ApplicationStatus.APPROVED);
+                    case 1 -> bedrockProcessApplication(player, application, GuildApplication.ApplicationStatus.REJECTED);
+                    case 2 -> sendBedrockApplicationList(player, 0, false);
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                sendBedrockApplicationList(player, 0, false)))
+            .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    private void bedrockProcessApplication(Player player, GuildApplication application, GuildApplication.ApplicationStatus status) {
+        plugin.getGuildService().processApplicationAsync(application.getId(), status, player.getUniqueId()).thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (success) {
+                    if (status == GuildApplication.ApplicationStatus.APPROVED) {
+                        String message = languageManager.getGuiMessage(player, "gui.common.application-accepted", "&a申请已接受！");
+                        player.sendMessage(ColorUtils.colorize(message));
+                        Player applicant = Bukkit.getPlayer(application.getPlayerUuid());
+                        if (applicant != null && applicant.isOnline()) {
+                            String cleanGuildName = ColorUtils.stripColor(guild.getName());
+                            String acceptedMessage = languageManager.getGuiMessage(applicant, "gui.application-mgmt.application.accepted", "&a您的申请已被 {guild} 接受！", "{guild}", cleanGuildName);
+                            applicant.sendMessage(ColorUtils.colorize(acceptedMessage));
+                        }
+                    } else {
+                        String message = languageManager.getGuiMessage(player, "gui.common.application-rejected", "&c申请已拒绝！");
+                        player.sendMessage(ColorUtils.colorize(message));
+                    }
+                    sendBedrockApplicationList(player, 0, false);
+                } else {
+                    String message = languageManager.getGuiMessage(player, "gui.common.application-accept-failed", "&c处理申请失败！");
+                    player.sendMessage(ColorUtils.colorize(message));
+                }
+            });
+        });
+    }
+
     /**
      * 刷新库存
      */

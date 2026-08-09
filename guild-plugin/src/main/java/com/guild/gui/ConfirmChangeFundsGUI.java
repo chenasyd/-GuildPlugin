@@ -5,6 +5,7 @@ import com.guild.core.gui.GUI;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.models.Guild;
 import com.guild.models.GuildContribution;
 import com.guild.models.GuildLog;
@@ -14,6 +15,7 @@ import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.geysermc.cumulus.form.SimpleForm;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,6 +28,11 @@ import java.util.List;
  * 操作类型：set（设置）、add（增加）、remove（减少）
  */
 public class ConfirmChangeFundsGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_CONFIRM = "CONFIRM";
+    public static final String FUNC_DETAILS = "DETAILS";
+    public static final String FUNC_CANCEL = "CANCEL";
 
     private final GuildPlugin plugin;
     private final Guild guild;
@@ -104,6 +111,8 @@ public class ConfirmChangeFundsGUI implements GUI {
                         "gui.confirm-funds.cancel", "取消")),
                 ColorUtils.colorize("&7" + languageManager.getGuiMessage(player,
                         "gui.confirm-funds.cancel-desc", "取消变更"))));
+
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
 
     @Override
@@ -233,6 +242,45 @@ public class ConfirmChangeFundsGUI implements GUI {
                         returnToEconomyManagement(player);
                     });
                 });
+    }
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        double currentBalance = guild.getBalance();
+        double newBalance = calculateNewBalance(currentBalance);
+        String operationName = ColorUtils.colorize(getOperationName());
+
+        String content = languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-guild", "&f工会: &e{guild_name}",
+                "{guild_name}", guild.getName()) + "\n"
+            + languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-operation", "&f操作: {operation}",
+                "{operation}", operationName) + "\n"
+            + languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-current-balance", "&f当前资金: &6{balance}",
+                "{balance}", plugin.getEconomyManager().format(currentBalance)) + "\n"
+            + languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-amount", "&f金额: &f{amount}",
+                "{amount}", plugin.getEconomyManager().format(amount)) + "\n"
+            + languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-new-balance", "&f新资金: &a{balance}",
+                "{balance}", plugin.getEconomyManager().format(newBalance));
+
+        SimpleForm form = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-title", "&6确认资金变更"))
+            .content(content)
+            .button(languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-confirm", "&a确认变更"))
+            .button(languageManager.getGuiColoredMessage(player, "gui.confirm-funds.bedrock-cancel", "&c取消"))
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                if (response.clickedButtonId() == 0) {
+                    executeChange(player);
+                } else {
+                    returnToEconomyManagement(player);
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                returnToEconomyManagement(player)))
+            .build();
+
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+        return true;
     }
 
     private void returnToEconomyManagement(Player player) {

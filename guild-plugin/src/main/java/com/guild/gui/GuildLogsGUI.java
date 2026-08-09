@@ -2,8 +2,11 @@ package com.guild.gui;
 
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.core.language.LanguageManager;
 import com.guild.models.Guild;
 import com.guild.models.GuildLog;
@@ -20,6 +23,12 @@ import java.util.concurrent.CompletableFuture;
  * 工会日志查看GUI
  */
 public class GuildLogsGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PAGE_INFO = "PAGE_INFO";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_REFRESH = "REFRESH";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Guild guild;
@@ -52,7 +61,96 @@ public class GuildLogsGUI implements GUI {
     public int getSize() {
         return 54;
     }
-    
+
+    // ==================== 基岩版表单 ====================
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockLogsForm(player, page);
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void sendBedrockLogsForm(Player player, int pageNum) {
+        plugin.getGuildService().getGuildLogsCountAsync(guild.getId()).thenAccept(count -> {
+            int offset = pageNum * itemsPerPage;
+            plugin.getGuildService().getGuildLogsAsync(guild.getId(), itemsPerPage, offset)
+                    .thenAccept(pageLogs -> {
+                CompatibleScheduler.runTask(plugin, player, () -> {
+                    if (!player.isOnline()) return;
+
+                    String guildName = ColorUtils.stripColor(guild.getName());
+
+                    if (pageLogs == null || pageLogs.isEmpty()) {
+                        SimpleForm emptyForm = SimpleForm.builder()
+                                .title(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-title", "&6工会日志 - {guild}", "{guild}", guildName))
+                                .content(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-no-data", "&c暂无日志记录"))
+                                .button(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-back", "&c返回"))
+                                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                                        plugin.getGuiManager().openGUI(player,
+                                                new GuildSettingsGUI(plugin, guild, player))))
+                                .build();
+                        BedrockFormSender.sendForm(player.getUniqueId(), emptyForm);
+                        return;
+                    }
+
+                    int totalLogsLocal = count;
+                    int totalPages = (totalLogsLocal - 1) / itemsPerPage + 1;
+                    final int safePage = Math.max(0, Math.min(pageNum, totalPages - 1));
+
+                    String content = languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-page-info",
+                            "&f第 {page}/{total} 页\n&f总记录: {count}",
+                            "{page}", String.valueOf(safePage + 1),
+                            "{total}", String.valueOf(totalPages),
+                            "{count}", String.valueOf(totalLogsLocal));
+
+                    SimpleForm.Builder builder = SimpleForm.builder()
+                            .title(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-title", "&6工会日志 - {guild}", "{guild}", guildName))
+                            .content(content);
+
+                    for (GuildLog log : pageLogs) {
+                        String time = log.getSimpleTime(languageManager.getPlayerLanguage(player));
+                        builder.button("§e" + log.getLogType().getDisplayName()
+                                + " §f- " + ColorUtils.stripColor(log.getPlayerName())
+                                + " §f" + time);
+                    }
+
+                    builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-prev-page", "&a上一页"));
+                    builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-next-page", "&a下一页"));
+                    builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-refresh", "&a刷新"));
+                    builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-logs.bedrock-back", "&c返回"));
+
+                    final int logCount = pageLogs.size();
+                    final int curPage = safePage;
+                    final int totPages = totalPages;
+                    final List<GuildLog> finalLogs = pageLogs;
+
+                    builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                        int id = response.clickedButtonId();
+                        if (id < logCount) {
+                            handleLogClick(player, finalLogs.get(id));
+                            sendBedrockLogsForm(player, curPage);
+                        } else if (id == logCount) {
+                            sendBedrockLogsForm(player, curPage > 0 ? curPage - 1 : curPage);
+                        } else if (id == logCount + 1) {
+                            sendBedrockLogsForm(player, curPage < totPages - 1 ? curPage + 1 : curPage);
+                        } else if (id == logCount + 2) {
+                            sendBedrockLogsForm(player, curPage);
+                        } else {
+                            plugin.getGuiManager().openGUI(player,
+                                    new GuildSettingsGUI(plugin, guild, player));
+                        }
+                    }));
+
+                    BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+                });
+            });
+        });
+    }
+
+    // ==================== Java Inventory 布局 ====================
+
     @Override
     public void setupInventory(Inventory inventory) {
         // 填充边框
@@ -66,6 +164,7 @@ public class GuildLogsGUI implements GUI {
                     setupLogItems(inventory);
                     setupBasicNavigationButtons(inventory);
                     setupFullNavigationButtons(inventory);
+                    plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
                 });
             } else {
                 // 如果加载失败，在玩家实体线程中显示错误信息
@@ -77,11 +176,10 @@ public class GuildLogsGUI implements GUI {
                     );
                     inventory.setItem(22, errorItem);
                     setupBasicNavigationButtons(inventory);
+                    plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
                 });
             }
         });
-
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
     }
     
     /**

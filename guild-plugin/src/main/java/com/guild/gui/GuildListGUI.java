@@ -2,9 +2,13 @@ package com.guild.gui;
 
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.PlaceholderUtils;
+
+import org.geysermc.cumulus.form.CustomForm;
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.core.language.LanguageManager;
 import com.guild.models.Guild;
 import org.bukkit.Material;
@@ -23,6 +27,13 @@ import java.util.List;
  * 搜索：按名称/标签/描述搜索，结果展示在本GUI中
  */
 public class GuildListGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_SEARCH = "SEARCH";
+    public static final String FUNC_FILTER = "FILTER";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Player player;
@@ -56,13 +67,157 @@ public class GuildListGUI implements GUI {
         return 54;
     }
 
+    // ==================== 基岩版表单 ====================
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockGuildList(player, 0);
+        return true;
+    }
+
+    /**
+     * 构建并发送基岩版工会列表表单（异步加载数据）
+     */
+    private void sendBedrockGuildList(Player player, int page) {
+        plugin.getGuildService().getAllGuildsAsync().thenAccept(guilds -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (!player.isOnline()) return;
+
+                List<Guild> filtered = searchGuilds(guilds != null ? guilds : new ArrayList<>());
+
+                if (filtered.isEmpty()) {
+                    SimpleForm emptyForm = SimpleForm.builder()
+                            .title(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-title", "&6工会列表"))
+                            .content(searchQuery.isEmpty()
+                                    ? languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-no-guilds", "&c服务器中还没有工会")
+                                    : languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-no-results", "&c没有找到匹配的工会"))
+                            .button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-search", "&e搜索工会"))
+                            .button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-back-main", "&c返回主菜单"))
+                            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                                if (response.clickedButtonId() == 0) {
+                                    sendBedrockSearchForm(player);
+                                } else {
+                                    plugin.getGuiManager().openGUI(player,
+                                            new MainGuildGUI(plugin, player));
+                                }
+                            }))
+                            .build();
+                    BedrockFormSender.sendForm(player.getUniqueId(), emptyForm);
+                    return;
+                }
+
+                int totalPagesLocal = (filtered.size() - 1) / GUILDS_PER_PAGE;
+                final int safePage = Math.max(0, Math.min(page, totalPagesLocal));
+
+                int startIndex = safePage * GUILDS_PER_PAGE;
+                int endIndex = Math.min(startIndex + GUILDS_PER_PAGE, filtered.size());
+
+                StringBuilder content = new StringBuilder();
+                content.append(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-page-info", "&f第 {page}/{total} 页",
+                        "{page}", String.valueOf(safePage + 1), "{total}", String.valueOf(totalPagesLocal + 1)));
+                if (!searchQuery.isEmpty()) {
+                    content.append("\n").append(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-search-info", "&f搜索: &e{query}",
+                            "{query}", searchQuery));
+                }
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                        .title(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-title", "&6工会列表"))
+                        .content(content.toString());
+
+                // 工会按钮
+                List<Guild> pageGuilds = new ArrayList<>();
+                for (int i = startIndex; i < endIndex; i++) {
+                    Guild g = filtered.get(i);
+                    pageGuilds.add(g);
+                    String tagStr = g.getTag() != null ? " §f[" + g.getTag() + "]" : "";
+                    builder.button("§e" + g.getName() + tagStr + " §f- Lv." + g.getLevel());
+                }
+
+                // 导航按钮（固定顺序：上一页/下一页/搜索/返回）
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-prev-page", "&a上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-next-page", "&a下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-search", "&e搜索工会"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-back-main", "&c返回主菜单"));
+
+                final int guildCount = pageGuilds.size();
+                final int curPage = safePage;
+                final int totPages = totalPagesLocal;
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int id = response.clickedButtonId();
+                    if (id < guildCount) {
+                        sendBedrockGuildDetail(player, pageGuilds.get(id));
+                    } else if (id == guildCount) {
+                        // 上一页
+                        sendBedrockGuildList(player, curPage > 0 ? curPage - 1 : curPage);
+                    } else if (id == guildCount + 1) {
+                        // 下一页
+                        sendBedrockGuildList(player, curPage < totPages ? curPage + 1 : curPage);
+                    } else if (id == guildCount + 2) {
+                        sendBedrockSearchForm(player);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new MainGuildGUI(plugin, player));
+                    }
+                }));
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    /**
+     * 发送基岩版搜索表单（CustomForm 文本输入）
+     */
+    private void sendBedrockSearchForm(Player player) {
+        CustomForm form = CustomForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-search-title", "&6搜索工会"))
+                .input(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-search-input", "&f输入搜索关键词"),
+                        languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-search-placeholder", "留空显示全部"), searchQuery)
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    String query = response.getInput(0);
+                    this.searchQuery = query != null ? query.trim() : "";
+                    this.currentPage = 0;
+                    sendBedrockGuildList(player, 0);
+                }))
+                .closedResultHandler(() -> CompatibleScheduler.runTask(plugin, player, () ->
+                        sendBedrockGuildList(player, currentPage)))
+                .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    /**
+     * 发送基岩版工会详情子菜单（查看详情 / 申请加入 / 返回列表）
+     */
+    private void sendBedrockGuildDetail(Player player, Guild targetGuild) {
+        String tagStr = targetGuild.getTag() != null ? " [" + targetGuild.getTag() + "]" : "";
+        SimpleForm form = SimpleForm.builder()
+                .title("§6" + targetGuild.getName() + tagStr)
+                .content(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-select-action", "&f选择操作："))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-view-detail", "&e查看详情"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-apply-join", "&a申请加入"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.guild-list.bedrock-back-list", "&c返回列表"))
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    switch (response.clickedButtonId()) {
+                        case 0 -> plugin.getGuiManager().openGUI(player,
+                                new GuildInfoGUI(plugin, player, targetGuild));
+                        case 1 -> handleApplyToGuild(player, targetGuild);
+                        case 2 -> sendBedrockGuildList(player, currentPage);
+                    }
+                }))
+                .build();
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    // ==================== Java Inventory 布局 ====================
+
     @Override
     public void setupInventory(Inventory inventory) {
         fillBorder(inventory);
         setupFunctionButtons(inventory);
         loadGuilds(inventory);
 
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
 
     @Override

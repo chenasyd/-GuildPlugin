@@ -1,10 +1,14 @@
 package com.guild.core.gui;
 
 import com.guild.GuildPlugin;
+import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.hook.ImagoCoreHook;
 import com.guild.core.hook.ImagoGuiConfig;
 import com.guild.core.gui.layout.GuiImageLayoutConfig;
 import com.guild.gui.GuildNameInputGUI;
+import com.guild.sdk.gui.BedrockFormProvider;
+import com.guild.sdk.gui.GUILayoutDefinition;
+import com.guild.sdk.gui.ModuleGUIRegistration;
 import org.a.imagoCore.image.display.gui.GuiTitleRenderer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -13,6 +17,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
@@ -20,8 +25,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Logger;
 import java.util.function.Function;
@@ -44,6 +51,8 @@ public class GUIManager implements Listener {
     private ImagoCoreHook imagoHook;
     private ImagoGuiConfig imagoConfig;
     private GuiImageLayoutConfig imageLayoutConfig;
+    /** True only when ImagoCore plugin is detected AND enabled — skips all per-open checks. */
+    private boolean imagoAvailable;
     
     public GUIManager(GuildPlugin plugin) {
         this.plugin = plugin;
@@ -57,6 +66,7 @@ public class GUIManager implements Listener {
     public void initializeImagoHook() {
         // 始终先清除旧 hook，防止 enabled:false 时残留
         this.imagoHook = null;
+        this.imagoAvailable = false;
 
         this.imagoConfig = new ImagoGuiConfig(plugin.getDataFolder(), logger);
         this.imagoConfig.load();
@@ -76,10 +86,14 @@ public class GUIManager implements Listener {
             return;
         }
 
-        // Register bindings from config
+        // Register bindings from config (skip explicitly disabled GUIs)
         for (Map.Entry<String, String> entry : imagoConfig.getAllBindings().entrySet()) {
+            if ("false".equalsIgnoreCase(entry.getValue())) continue;
             imagoHook.bind(entry.getKey(), entry.getValue());
         }
+
+        this.imagoAvailable = true;
+        logger.info("[ImagoCore] Integration active — image titles and layouts enabled.");
     }
 
     /**
@@ -99,12 +113,23 @@ public class GUIManager implements Listener {
      * @return true 表示该 GUI 应使用图像布局（透明载体 + 多槽位）
      */
     public boolean isImageLayoutActive(String guiType) {
-        return imagoHook != null
-                && imagoConfig != null
-                && imagoConfig.isEnabled()
+        return imagoAvailable
                 && imagoConfig.hasConfig(guiType)
                 && imageLayoutConfig != null
                 && imageLayoutConfig.hasLayout(guiType);
+    }
+
+    /**
+     * 玩家感知的图像布局检查。
+     * 基岩版玩家始终返回 false，确保其看到纯净 GUI。
+     *
+     * @param player  当前玩家（用于基岩版检测）
+     * @param guiType GUI 类型名
+     * @return true 仅当图像布局启用且玩家为 Java 版时
+     */
+    public boolean isImageLayoutActive(Player player, String guiType) {
+        if (player != null && PlayerConnectionService.isBedrockPlayer(player)) return false;
+        return isImageLayoutActive(guiType);
     }
 
     /**
@@ -122,10 +147,21 @@ public class GUIManager implements Listener {
      * 用于不需要多槽位布局、只需透明化物品的 GUI。
      */
     public boolean isImageGuiActive(String guiType) {
-        return imagoHook != null
-                && imagoConfig != null
-                && imagoConfig.isEnabled()
+        return imagoAvailable
                 && imagoConfig.hasConfig(guiType);
+    }
+
+    /**
+     * 玩家感知的图像模式检查。
+     * 基岩版玩家始终返回 false，确保其看到纯净 GUI。
+     *
+     * @param player  当前玩家（用于基岩版检测）
+     * @param guiType GUI 类型名
+     * @return true 仅当图像模式启用且玩家为 Java 版时
+     */
+    public boolean isImageGuiActive(Player player, String guiType) {
+        if (player != null && PlayerConnectionService.isBedrockPlayer(player)) return false;
+        return isImageGuiActive(guiType);
     }
 
     /**
@@ -138,50 +174,95 @@ public class GUIManager implements Listener {
      *       替换材质为配置的透明物品 + CustomModelData）</li>
      * </ol>
      *
+     * <p>基岩版玩家不受此方法影响——始终保留原始 GUI 布局。
+     *
      * <p>在 GUI 的 {@code setupInventory()} 末尾调用即可：
      * <pre>{@code
-     * plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+     * plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
      * }</pre>
      *
+     * @param player    当前查看 GUI 的玩家（用于基岩版检测）
      * @param inventory 已设置好内容的 inventory
      * @param guiType   GUI 类型名
      */
-    public void applyImageModeIfNeeded(Inventory inventory, String guiType) {
+    public void applyImageModeIfNeeded(Player player, Inventory inventory, String guiType) {
+        // ImagoCore 未安装时直接跳过所有图像处理
+        if (!imagoAvailable) return;
+        // 基岩版玩家始终使用纯净 GUI，不应用自定义图像配置
+        if (player != null && PlayerConnectionService.isBedrockPlayer(player)) return;
         if (!isImageGuiActive(guiType)) return;
-        // 有独立布局配置的 GUI（如 MainGuildGUI）由自身处理，此处跳过
-        if (imageLayoutConfig != null && imageLayoutConfig.hasLayout(guiType)) return;
+
+        // Module GUI layout — apply module-defined layout instead of plugin-body layout
+        ModuleGUIRegistration moduleReg = plugin.getModuleManager().getRegistry().getCustomGUIRegistration(guiType);
+        if (moduleReg != null && moduleReg.getLayout() != null) {
+            applyModuleLayout(inventory, moduleReg.getLayout());
+            return;
+        }
 
         Material transMat = imageLayoutConfig != null
                 ? imageLayoutConfig.getTransparentMaterial() : Material.BARRIER;
         int modelData = imageLayoutConfig != null
                 ? imageLayoutConfig.getTransparentModelData() : 10001;
 
+        // 有布局配置时：精确转换配置中的槽位，保留动态内容
+        if (imageLayoutConfig != null && imageLayoutConfig.hasLayout(guiType)) {
+            // 收集布局中所有功能槽位
+            Set<Integer> layoutSlots = new HashSet<>();
+            for (List<Integer> slots : imageLayoutConfig.getLayout(guiType).values()) {
+                layoutSlots.addAll(slots);
+            }
+
+            for (int i = 0; i < inventory.getSize(); i++) {
+                ItemStack item = inventory.getItem(i);
+                if (item == null || item.getType() == Material.AIR) continue;
+
+                // 移除所有填充物（玻璃板类）
+                if (isFillerItem(item.getType())) {
+                    inventory.setItem(i, null);
+                    continue;
+                }
+
+                // 仅转换布局配置中的功能槽位为透明载体
+                if (layoutSlots.contains(i)) {
+                    inventory.setItem(i, toTransparentCarrier(item, transMat, modelData));
+                }
+                // 其余槽位（动态查询内容）保持原样
+            }
+            return;
+        }
+
+        // 无布局配置时的回退行为：转换所有非填充物品
         for (int i = 0; i < inventory.getSize(); i++) {
             ItemStack item = inventory.getItem(i);
             if (item == null || item.getType() == Material.AIR) continue;
 
-            // 移除填充物（玻璃板类）
             if (isFillerItem(item.getType())) {
                 inventory.setItem(i, null);
                 continue;
             }
 
-            // 转换为透明载体（保留名称和 lore）
-            ItemStack transparent = new ItemStack(transMat);
-            org.bukkit.inventory.meta.ItemMeta oldMeta = item.getItemMeta();
-            org.bukkit.inventory.meta.ItemMeta newMeta = transparent.getItemMeta();
-            if (oldMeta != null && newMeta != null) {
-                if (oldMeta.hasDisplayName()) {
-                    newMeta.setDisplayName(oldMeta.getDisplayName());
-                }
-                if (oldMeta.hasLore()) {
-                    newMeta.setLore(oldMeta.getLore());
-                }
-                newMeta.setCustomModelData(modelData);
-                transparent.setItemMeta(newMeta);
-            }
-            inventory.setItem(i, transparent);
+            inventory.setItem(i, toTransparentCarrier(item, transMat, modelData));
         }
+    }
+
+    /**
+     * 将物品转换为透明载体（保留名称和 lore）。
+     */
+    private ItemStack toTransparentCarrier(ItemStack original, Material transMat, int modelData) {
+        ItemStack transparent = new ItemStack(transMat);
+        org.bukkit.inventory.meta.ItemMeta oldMeta = original.getItemMeta();
+        org.bukkit.inventory.meta.ItemMeta newMeta = transparent.getItemMeta();
+        if (oldMeta != null && newMeta != null) {
+            if (oldMeta.hasDisplayName()) {
+                newMeta.setDisplayName(oldMeta.getDisplayName());
+            }
+            if (oldMeta.hasLore()) {
+                newMeta.setLore(oldMeta.getLore());
+            }
+            newMeta.setCustomModelData(modelData);
+            transparent.setItemMeta(newMeta);
+        }
+        return transparent;
     }
 
     /**
@@ -193,6 +274,28 @@ public class GUIManager implements Listener {
                 || mat == Material.WHITE_STAINED_GLASS_PANE
                 || mat == Material.GLASS_PANE
                 || mat.name().endsWith("_STAINED_GLASS_PANE");
+    }
+
+    /**
+     * 对模块注册的 GUI 应用模块定义的布局。
+     * 遍历布局中所有功能槽位，移除填充物并将其余物品转换为透明载体。
+     */
+    private void applyModuleLayout(Inventory inventory, GUILayoutDefinition layout) {
+        Material transMat = imageLayoutConfig != null ? imageLayoutConfig.getTransparentMaterial() : Material.BARRIER;
+        int modelData = imageLayoutConfig != null ? imageLayoutConfig.getTransparentModelData() : 10001;
+
+        for (Map.Entry<String, int[]> entry : layout.getFunctions().entrySet()) {
+            for (int slot : entry.getValue()) {
+                if (slot < 0 || slot >= inventory.getSize()) continue;
+                ItemStack item = inventory.getItem(slot);
+                if (item == null || item.getType() == Material.AIR) continue;
+                if (isFillerItem(item.getType())) {
+                    inventory.setItem(slot, null);
+                    continue;
+                }
+                inventory.setItem(slot, toTransparentCarrier(item, transMat, modelData));
+            }
+        }
     }
 
     /**
@@ -226,8 +329,36 @@ public class GUIManager implements Listener {
             // 关闭玩家当前打开的GUI
             closeGUI(player);
             
-            // 创建新的GUI — 优先使用 ImagoCore 图片标题
-            Inventory inventory = createInventoryForGui(gui);
+            // 基岩版玩家：优先尝试原生 Cumulus 表单
+            if (PlayerConnectionService.isBedrockPlayer(player) && gui.openBedrockForm(player)) {
+                openGuis.put(player.getUniqueId(), gui);
+                if (plugin.getFileLogger() != null) {
+                    plugin.getFileLogger().logGui(player.getName(),
+                            "Opened " + gui.getGuiType() + " (Bedrock Form)");
+                }
+                if (isDebugEnabled()) {
+                    logger.info("Player " + player.getName() + " opened Bedrock form: "
+                            + gui.getClass().getSimpleName());
+                }
+                return;
+            }
+
+            // 基岩版玩家 — 尝试模块注册的 BedrockFormProvider
+            if (PlayerConnectionService.isBedrockPlayer(player)) {
+                String guiType = gui.getGuiType();
+                BedrockFormProvider provider = plugin.getModuleManager().getSharedApi().getBedrockFormProvider(guiType);
+                if (provider != null) {
+                    provider.sendForm(player, java.util.Map.of());
+                    openGuis.put(player.getUniqueId(), gui);
+                    if (isDebugEnabled()) {
+                        logger.info("Player " + player.getName() + " opened module Bedrock form: " + guiType);
+                    }
+                    return;
+                }
+            }
+            
+            // 创建新的GUI — 优先使用 ImagoCore 图片标题（基岩版玩家跳过）
+            Inventory inventory = createInventoryForGui(player, gui);
             
             // 设置GUI内容
             gui.setupInventory(inventory);
@@ -237,6 +368,12 @@ public class GUIManager implements Listener {
             
             // 记录打开的GUI
             openGuis.put(player.getUniqueId(), gui);
+
+            // 文件日志：记录 GUI 打开操作
+            if (plugin.getFileLogger() != null) {
+                plugin.getFileLogger().logGui(player.getName(),
+                        "Opened " + gui.getGuiType());
+            }
             
             if (isDebugEnabled()) {
                 logger.info("Player " + player.getName() + " opened GUI: " + gui.getClass().getSimpleName());
@@ -251,50 +388,65 @@ public class GUIManager implements Listener {
      * 创建 GUI 的 Inventory 实例。
      * 如果 ImagoCore 可用且该 GUI 类型有绑定，则使用图片标题；
      * 否则使用原始字符串标题（完全兼容无 ImagoCore 环境）。
+     * <p>
+     * 基岩版玩家始终使用原始字符串标题，不启用 ImagoCore 图像标题。
      */
-    private Inventory createInventoryForGui(GUI gui) {
-        if (imagoHook != null && imagoConfig != null && imagoConfig.isEnabled()) {
-            String guiType = gui.getGuiType();
-            if (imagoConfig.hasConfig(guiType)) {
-                // 构建叠加层（如果有配置）
-                List<ImagoGuiConfig.OverlayConfig> overlayConfigs = imagoConfig.getOverlays(guiType);
-                if (!overlayConfigs.isEmpty()) {
-                    List<GuiTitleRenderer.OverlaySpec> specs = new ArrayList<>();
-                    for (ImagoGuiConfig.OverlayConfig oc : overlayConfigs) {
-                        GuiTitleRenderer.OverlaySpec spec = imagoHook.buildOverlay(
-                                oc.getCharName(), oc.getX(), oc.getAscent());
-                        if (spec != null) {
-                            specs.add(spec);
-                        }
-                    }
-                    if (!specs.isEmpty()) {
-                        Inventory inv = imagoHook.createTitledInventory(gui.getSize(), guiType, specs);
-                        if (inv != null) {
-                            if (isDebugEnabled()) {
-                                logger.info("[ImagoCore] " + guiType + ": 使用图片标题 + "
-                                        + specs.size() + " 个叠加层");
-                            }
-                            return inv;
-                        }
-                    }
-                }
+    private Inventory createInventoryForGui(Player player, GUI gui) {
+        // ImagoCore 未安装或基岩版玩家：直接创建标准字符串标题 Inventory，跳过所有图像逻辑
+        boolean bedrockPlayer = player != null && PlayerConnectionService.isBedrockPlayer(player);
+        if (!imagoAvailable || bedrockPlayer) {
+            return Bukkit.createInventory(null, gui.getSize(), gui.getTitle());
+        }
 
-                // 纯背景（无叠加层）
-                Inventory inv = imagoHook.createTitledInventory(gui.getSize(), guiType);
-                if (inv != null) {
-                    if (isDebugEnabled()) {
-                        logger.info("[ImagoCore] " + guiType + ": 使用纯背景图片标题");
+        // ImagoCore 可用：尝试使用图片标题
+        String guiType = gui.getGuiType();
+        if (imagoConfig.hasConfig(guiType)) {
+            // 构建叠加层（如果有配置）
+            List<ImagoGuiConfig.OverlayConfig> overlayConfigs = imagoConfig.getOverlays(guiType);
+            if (!overlayConfigs.isEmpty()) {
+                List<GuiTitleRenderer.OverlaySpec> specs = new ArrayList<>();
+                for (ImagoGuiConfig.OverlayConfig oc : overlayConfigs) {
+                    GuiTitleRenderer.OverlaySpec spec = imagoHook.buildOverlay(
+                            oc.getCharName(), oc.getX(), oc.getAscent());
+                    if (spec != null) {
+                        specs.add(spec);
                     }
-                    return inv;
                 }
+                if (!specs.isEmpty()) {
+                    Inventory inv = imagoHook.createTitledInventory(gui.getSize(), guiType, specs);
+                    if (inv != null) {
+                        if (isDebugEnabled()) {
+                            logger.info("[ImagoCore] " + guiType + ": image title + "
+                                    + specs.size() + " overlay(s)");
+                        }
+                        return inv;
+                    }
+                }
+            }
+
+            // 纯背景（无叠加层）
+            Inventory inv = imagoHook.createTitledInventory(gui.getSize(), guiType);
+            if (inv != null) {
+                if (isDebugEnabled()) {
+                    logger.info("[ImagoCore] " + guiType + ": image title (background only)");
+                }
+                return inv;
             }
         }
 
-        // 回退：标准字符串标题（无 ImagoCore 或无绑定时）
-        if (isDebugEnabled()) {
-            logger.info("[ImagoCore] " + gui.getGuiType() + ": 回退到字符串标题 \""
-                    + gui.getTitle() + "\"");
+        // Check module GUI image binding
+        ModuleGUIRegistration moduleReg = plugin.getModuleManager().getRegistry().getCustomGUIRegistration(guiType);
+        if (moduleReg != null && moduleReg.getImageEntryId() != null) {
+            Inventory inv = imagoHook.createTitledInventoryByEntry(gui.getSize(), moduleReg.getImageEntryId());
+            if (inv != null) {
+                if (isDebugEnabled()) {
+                    logger.info("[ImagoCore] Module GUI " + guiType + ": image title via entry '" + moduleReg.getImageEntryId() + "'");
+                }
+                return inv;
+            }
         }
+
+        // 该 GUI 类型无绑定时回退到字符串标题
         return Bukkit.createInventory(null, gui.getSize(), gui.getTitle());
     }
     
@@ -320,7 +472,7 @@ public class GUIManager implements Listener {
                 }
                 
                 if (isDebugEnabled()) {
-                    logger.info("玩家 " + player.getName() + " 关闭了GUI: " + gui.getClass().getSimpleName());
+                    logger.info("Player " + player.getName() + " closed GUI: " + gui.getClass().getSimpleName());
                 }
             }
         } catch (Exception e) {
@@ -378,9 +530,17 @@ public class GUIManager implements Listener {
                 if (isDebugEnabled()) {
                     logger.info("Player " + player.getName() + " clicked GUI: " + gui.getClass().getSimpleName() + " slot: " + slot);
                 }
+
+            // 文件日志：记录 GUI 点击操作
+            if (plugin.getFileLogger() != null) {
+                plugin.getFileLogger().logGui(player.getName(),
+                        "Clicked " + gui.getGuiType() + " slot=" + slot);
+            }
             
             // 处理所有点击，包括空物品的点击
-            gui.onClick(player, slot, clickedItem, event.getClick());
+            // 基岩版玩家的右键点击不可靠，统一映射为左键
+            ClickType adaptedClick = PlayerConnectionService.adaptClick(player, event.getClick());
+            gui.onClick(player, slot, clickedItem, adaptedClick);
         } catch (Exception e) {
             logger.severe("Error handling GUI click: " + e.getMessage());
             e.printStackTrace();
@@ -558,7 +718,8 @@ public class GUIManager implements Listener {
             if ("guild_name_input".equals(mode) && gui instanceof GuildNameInputGUI) {
                 GuildNameInputGUI nameInputGUI = (GuildNameInputGUI) gui;
                 inputModes.put(player.getUniqueId(), input -> {
-                    if ("Cancel".equals(input.trim())) {
+                    String trimmed = input.trim();
+                    if ("取消".equals(trimmed) || "Cancel".equalsIgnoreCase(trimmed)) {
                         nameInputGUI.handleCancel(player);
                         return true;
                     }

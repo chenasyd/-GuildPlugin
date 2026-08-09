@@ -66,6 +66,7 @@ description: "A simple example module"
 main: com.example.guild.MyFirstModule
 api-version: 1.5.0
 type: mixed
+folia-compatible: true
 depends: []
 soft-depends: []
 config-prefix: my-first-module
@@ -143,6 +144,7 @@ UNLOADED → LOADING → ACTIVE → DISABLING → UNLOADED
 | `depends` | No | `depends` | Hard dependency module IDs |
 | `softDepends` | No | `soft-depends` | Optional dependency module IDs |
 | `configPrefix` | No | `config-prefix` | Config section prefix (default: `modules.{id}`) |
+| `foliaCompatible` | No | `folia-compatible` | Set `true` to allow loading on Folia servers (default: `false`) |
 
 ### ModuleContext
 
@@ -167,11 +169,15 @@ void sendMessage(Player player, String key, Object... args);
 String getMessage(String key, Object... args);
 String getMessage(Player player, String key, Object... args);  // v1.6.5: player-language aware
 
-// Scheduler (Folia/Spigot compatible)
+// Bukkit event listener (auto-tracked, unregistered on unload)
+void registerEvents(Listener listener);
+void trackListener(Listener listener);
+
+// Scheduler (Folia/Spigot compatible, auto-tracked)
 void runSync(Runnable task);
 void runAsync(Runnable task);
-void runLater(long delayTicks, Runnable task);
-void runTimer(long delayTicks, long periodTicks, Runnable task);
+ScheduledTaskHandle runLater(long delayTicks, Runnable task);
+ScheduledTaskHandle runTimer(long delayTicks, long periodTicks, Runnable task);
 
 // GUI navigation
 void openGUI(Player player, GUI gui);
@@ -294,10 +300,13 @@ module:
 
 ```java
 void registerCustomGUI(String guiId, ModuleGUIFactory factory);
+void registerCustomGUI(String moduleId, String guiId, ModuleGUIFactory factory);  // auto-cleanup on unload
 void unregisterCustomGUI(String guiId);
 void openCustomGUI(String guiId, Player player, Map<String, Object> data);
 void openCustomGUI(String guiId, Player player);
 ```
+
+> **Recommended**: Use the `moduleId` overload so the framework automatically removes the GUI registration when the module is unloaded. Manual `unregisterCustomGUI()` in `onDisable()` is no longer necessary.
 
 Use `GUIExtensionHook.AUTO_SLOT` (`-1`) for automatic slot assignment.
 
@@ -308,6 +317,8 @@ Available target GUIs: `GuildSettingsGUI`, `GuildInfoGUI`, `MainGuildGUI`, `Memb
 ```java
 void registerSubCommand(String parentCommand, String name,
                         ModuleCommandHandler handler, String permission);
+void registerSubCommand(String moduleId, String parentCommand, String name,
+                        ModuleCommandHandler handler, String permission);  // auto-cleanup on unload
 boolean hasSubCommand(String parentCommand, String name);
 ModuleCommandHandler getSubCommandHandler(String parentCommand, String name);
 String getSubCommandPermission(String parentCommand, String name);
@@ -366,6 +377,7 @@ boolean withdrawCurrency(int guildId, UUID playerUuid, String currencyType, doub
 
 ```java
 void registerPlaceholderProvider(PlaceholderProvider provider);
+void registerPlaceholderProvider(String moduleId, PlaceholderProvider provider);  // auto-cleanup on unload
 void unregisterPlaceholderProvider(String identifier);
 ```
 
@@ -896,14 +908,28 @@ Gson gson = new GsonBuilder().setPrettyPrinting().create();
 |:---------:|:------:|:------:|
 | Bukkit API (GUI, entities, messages) | Main / Sync | `context.runSync()` |
 | HTTP, file I/O, database queries | Async | `context.runAsync()` |
-| Delayed tasks | — | `context.runLater(long delayTicks, Runnable)` |
-| Repeating tasks | — | `context.runTimer(long delay, long period, Runnable)` |
+| Delayed tasks | — | `context.runLater(long delayTicks, Runnable)` → `ScheduledTaskHandle` |
+| Repeating tasks | — | `context.runTimer(long delay, long period, Runnable)` → `ScheduledTaskHandle` |
 
-Always use `context.runSync()` / `context.runAsync()` instead of `Bukkit.getScheduler()` for Folia compatibility.
+Always use `context.runSync()` / `context.runAsync()` instead of `Bukkit.getScheduler()` for Folia compatibility. Tasks created via `runLater()` / `runTimer()` are automatically tracked and cancelled when the module is unloaded. Similarly, Bukkit listeners registered via `context.registerEvents()` are auto-unregistered — no manual cleanup in `onDisable()` is needed.
 
 ### Inter-Module Communication
 
 Use the event system (recommended) — modules listen to events and react, rather than directly accessing each other's internals.
+
+**EventBus with module tracking (v1.6.6+):**
+
+```java
+// Subscribe with moduleId — auto-unsubscribed when module unloads
+context.getEventBus().subscribe("my-module", MyEvent.class, event -> {
+    context.getLogger().info("Received: " + event.getData());
+});
+
+// Legacy subscribe (no auto-cleanup — must unsubscribe manually)
+context.getEventBus().subscribe(MyEvent.class, event -> { ... });
+```
+
+> **Recommended**: Always use the `moduleId` overload. The framework calls `unsubscribeByModule(moduleId)` during unload, preventing leaked subscriptions across hot-reloads.
 
 ## module.yml Reference
 
@@ -923,6 +949,7 @@ depends: []                      # Hard dependencies (module IDs)
 soft-depends: []                 # Soft dependencies (module IDs)
 config-prefix: your-module       # Custom config.yml section prefix
                                  # Default: modules.{id}
+folia-compatible: true           # Allow loading on Folia servers (default: false)
 permissions:                     # Custom permission nodes
   - guild.admin.your-module.manage
 ```
@@ -974,12 +1001,17 @@ Copy the JAR to `plugins/GuildPlugin/modules/`, then:
 6. Use `context.getMessage(player, key, fallback)` for player-facing i18n, `LanguageManager.getCoreMessage()/getGuiMessage()/getModuleMessage()` for domain-specific needs
 7. Do not directly access other modules' internals — use events and API
 8. **New (v1.5+)**: Use the string-based currency API for runtime flexibility (e.g. `"A_COIN"` vs `CurrencyType.A_COIN`)
+9. **New (v1.6.6+)**: Prefer moduleId-tracking API overloads (`registerCustomGUI(moduleId, ...)`, `registerSubCommand(moduleId, ...)`, `registerPlaceholderProvider(moduleId, ...)`, `eventBus.subscribe(moduleId, ...)`) — the framework auto-cleans all registrations on unload
+10. **New (v1.6.6+)**: Use `context.registerEvents(listener)` instead of `Bukkit.getPluginManager().registerEvents()` for auto-tracked listener cleanup
+11. **New (v1.6.6+)**: Declare `folia-compatible: true` in `module.yml` if your module uses entity-level scheduling and avoids global-state assumptions — otherwise it will be rejected on Folia servers
 
 ## FAQ
 
-**Module fails to load?** Check that `module.yml` exists at JAR root, `main` class is correct, and `api-version` is compatible. Review console error stack trace.
+**Module fails to load?** Check that `module.yml` exists at JAR root, `main` class is correct, and `api-version` is compatible. Review console error stack trace. On Folia servers, ensure `folia-compatible: true` is set in `module.yml`.
 
 **GUI button not showing?** Use `GUIExtensionHook.AUTO_SLOT` to avoid slot conflicts. Verify the GUI type name is correct.
+
+**Do I still need to clean up registrations in onDisable()?** For SDK event handlers (`onGuildCreate`, etc.), GUI buttons, and anything registered via the moduleId-tracking overloads — no. The framework auto-cleans these before `onDisable()` is called. You only need `onDisable()` for module-specific logic (saving data, stopping custom threads, etc.).
 
 **How to hot-reload?** Replace the JAR in `modules/` then run `/guildmodule reload <id>`. `onDisable()` is called to clean up before re-loading.
 
@@ -1066,6 +1098,184 @@ public void onExtensionMessage(ExtensionMessageEvent event) {
     // Handle the message
 }
 ```
+
+## Module GUI Enhancement
+
+The module GUI system supports three new capabilities: **image mode** (ImagoCore binding), **Bedrock Edition forms** (Cumulus provider), and **config override** (server admin customization via `gui-config.yml`).
+
+### New SDK Classes
+
+| Class | Package | Purpose |
+|:-----:|:-------:|:-------:|
+| `ModuleGUIRegistration` | `com.guild.sdk.gui` | Builder-pattern registration descriptor |
+| `BedrockFormProvider` | `com.guild.sdk.gui` | Functional interface for Bedrock forms |
+| `GUILayoutDefinition` | `com.guild.sdk.gui` | Slot layout for image mode |
+| `ModuleGUIConfig` | `com.guild.sdk.gui` | Config override interface |
+| `DefaultModuleGUIConfig` | `com.guild.core.module.config` | YAML-backed config implementation |
+
+### Enhanced Registration API
+
+Use the `ModuleGUIRegistration` builder to register a GUI with all module GUI capabilities in one call:
+
+```java
+import com.guild.sdk.gui.ModuleGUIRegistration;
+import com.guild.sdk.gui.BedrockFormProvider;
+import com.guild.sdk.gui.GUILayoutDefinition;
+
+ModuleGUIRegistration registration = ModuleGUIRegistration.builder("my-gui-id")
+    .factory((player, data) -> new MyCustomGUI(player, data))
+    .imageEntryId("my-module-banner")          // ImagoCore image title binding
+    .layout(GUILayoutDefinition.builder()
+        .slot(10, "feature-a")
+        .slot(12, "feature-b")
+        .slot(14, "feature-c")
+        .transparentCarrier(true)              // transparent carrier layout
+        .build())
+    .bedrockForm((player) -> {
+        // Build and return a Cumulus form for Bedrock players
+        return buildMyForm(player);
+    })
+    .config(new MyModuleGUIConfig())           // config override support
+    .build();
+
+api.registerCustomGUI(registration);
+```
+
+### BedrockFormProvider
+
+`BedrockFormProvider` is a functional interface invoked when a Bedrock Edition player (via Geyser) opens your module GUI. Return a Cumulus form object to render natively on the Bedrock client.
+
+```java
+@FunctionalInterface
+public interface BedrockFormProvider {
+    Object buildForm(Player player);
+}
+```
+
+**Example:**
+
+```java
+.bedrockForm((player) -> {
+    SimpleForm form = SimpleForm.builder()
+        .title("My Module")
+        .content("Select an option:")
+        .button("Option A", (p) -> handleOptionA(p))
+        .button("Option B", (p) -> handleOptionB(p))
+        .build();
+    return form;
+})
+```
+
+> **Thread-safety warning**: `BedrockFormProvider.buildForm()` may be called from an async thread. If your form logic accesses Bukkit APIs (inventory, player state, etc.), wrap those calls in `context.runSync()`. Do NOT perform blocking I/O inside the provider without offloading to `context.runAsync()`.
+
+### GUILayoutDefinition
+
+`GUILayoutDefinition` defines the slot layout used in image mode. When a GUI is bound to an ImagoCore image title, the layout specifies which slots are interactive and whether the carrier is transparent.
+
+```java
+GUILayoutDefinition layout = GUILayoutDefinition.builder()
+    .slot(10, "action-a")       // map slot 10 to action identifier
+    .slot(12, "action-b")
+    .slot(14, "action-c")
+    .slot(16, "action-d")
+    .transparentCarrier(true)   // background image shows through
+    .build();
+```
+
+### ModuleGUIConfig / Config Override
+
+Modules can expose GUI items, text, and flags to server admin customization via `gui-config.yml`. Implement `ModuleGUIConfig` or use the provided `DefaultModuleGUIConfig`.
+
+**Interface:**
+
+```java
+public interface ModuleGUIConfig {
+    String getItem(String key, String defaultMaterial);
+    String getText(String key, String defaultText);
+    boolean getFlag(String key, boolean defaultValue);
+    void inject(ModuleGUIConfig config);
+}
+```
+
+**Using DefaultModuleGUIConfig (YAML-backed):**
+
+```java
+import com.guild.core.module.config.DefaultModuleGUIConfig;
+
+// In your AbstractModuleGUI subclass:
+@Override
+public ModuleGUIConfig getConfig() {
+    return new DefaultModuleGUIConfig("my-module", "my-gui-id");
+}
+
+@Override
+public void injectConfig(ModuleGUIConfig config) {
+    this.config = config;
+}
+```
+
+**gui-config.yml format** (located at `plugins/GuildPlugin/gui-config.yml`):
+
+```yaml
+modules:
+  my-module:
+    my-gui-id:
+      items:
+        feature-a: "DIAMOND_SWORD"
+        feature-b: "GOLDEN_APPLE"
+      text:
+        title: "&6&lMy Custom Title"
+        subtitle: "&7Server-specific subtitle"
+      flags:
+        show-particles: true
+        allow-close: false
+```
+
+Server admins can override any exposed item/text/flag without modifying module code. Values not present in `gui-config.yml` fall back to module defaults.
+
+### AbstractModuleGUI New Hooks
+
+The following overridable hooks are available in `AbstractModuleGUI`:
+
+| Hook | Return Type | Purpose |
+|:----:|:-----------:|:-------:|
+| `getImageEntryId()` | `String` | ImagoCore image title ID for image mode (null = disabled) |
+| `getGUILayout()` | `GUILayoutDefinition` | Slot layout for image mode (null = default) |
+| `openBedrockForm(Player)` | `void` | Open a Cumulus form for Bedrock players |
+| `getConfig()` | `ModuleGUIConfig` | Return the config override handler (null = no override) |
+| `injectConfig(ModuleGUIConfig)` | `void` | Called by framework to inject resolved config |
+
+### GuildPluginAPI New Methods
+
+```java
+// Register a GUI with the full module GUI descriptor
+void registerCustomGUI(ModuleGUIRegistration registration);
+
+// Query Bedrock form provider for a GUI
+BedrockFormProvider getBedrockFormProvider(String guiId);
+
+// Check if a GUI has an ImagoCore image binding
+boolean hasModuleImageBinding(String guiId);
+
+// Get the image-mode layout for a GUI
+GUILayoutDefinition getModuleGUILayout(String guiId);
+
+// Get the config override handler for a GUI
+ModuleGUIConfig getModuleGUIConfig(String guiId);
+```
+
+### Priority / Fallback Rules
+
+When multiple rendering paths are available, the system resolves in the following order:
+
+| Priority | Condition | Rendering Path |
+|:--------:|:---------:|:--------------:|
+| 1 | Player is Bedrock (Geyser) + `BedrockFormProvider` registered | Cumulus native form |
+| 2 | `imageEntryId` set + ImagoCore available + layout defined | Image mode (ImagoCore title + transparent carrier) |
+| 3 | `gui-config.yml` override exists for this GUI | Standard inventory GUI with overridden items/text/flags |
+| 4 | None of the above | Standard inventory GUI with module defaults |
+
+> **Note**: Priorities are evaluated top-down; the first matching condition wins. If ImagoCore is not installed, image mode is silently skipped and falls through to priority 3/4.
 
 ## Links
 

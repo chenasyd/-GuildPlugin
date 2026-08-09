@@ -2,7 +2,7 @@ package com.guild.listeners;
 
 import com.guild.GuildPlugin;
 import com.guild.chat.GuildChatManager;
-import com.guild.core.geyser.GeyserAPI;
+import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.gui.GUIManager;
 import com.guild.core.language.LanguageManager;
 import com.guild.events.GuildChatEvent;
@@ -43,8 +43,24 @@ public class PlayerListener implements Listener {
      */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+
+        // 检测玩家连接类型并输出完整检测链日志（同时预热 GeyserAPI 缓存）
+        PlayerConnectionService.ConnectionInfo connInfo = PlayerConnectionService.detectAndLog(player);
+
+        // 写入文件日志
+        if (plugin.getFileLogger() != null) {
+            String type = connInfo.isBedrock() ? "BEDROCK" : "JAVA";
+            String detail = String.format("玩家 %s (%s) 加入服务器 → %s, 来源: %s%s%s",
+                    connInfo.getName(), connInfo.getUuid(),
+                    type, connInfo.getSource(),
+                    connInfo.getPlatform() != null ? ", 平台: " + connInfo.getPlatform() : "",
+                    connInfo.getInputMode() != null ? ", 输入: " + connInfo.getInputMode() : "");
+            plugin.getFileLogger().logSystem(detail);
+        }
+
         // 检查工会战争状态
-        checkWarStatus(event.getPlayer());
+        checkWarStatus(player);
         
         // 检查待处理的申请和邀请通知
         checkPendingNotifications(event.getPlayer());
@@ -96,8 +112,8 @@ public class PlayerListener implements Listener {
         if (guiManager != null) {
             guiManager.closeGUI(event.getPlayer());
         }
-        // 清理 GeyserAPI 玩家缓存
-        GeyserAPI.onPlayerQuit(uuid);
+        // 清理玩家连接类型缓存（GeyserAPI + BungeeClientAPI 双缓存）
+        PlayerConnectionService.onPlayerQuit(uuid);
     }
     
     /**

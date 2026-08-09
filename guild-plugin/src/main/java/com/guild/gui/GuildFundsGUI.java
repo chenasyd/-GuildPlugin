@@ -3,8 +3,11 @@ package com.guild.gui;
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.language.LanguageManager;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.models.Guild;
 import com.guild.models.GuildContribution;
 import org.bukkit.Bukkit;
@@ -30,6 +33,13 @@ import java.util.concurrent.CompletableFuture;
  * 分页：48←上一页  49→返回  50→下一页  51→刷新
  */
 public class GuildFundsGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PAGE_INFO = "PAGE_INFO";
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_REFRESH = "REFRESH";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Guild guild;
@@ -70,6 +80,93 @@ public class GuildFundsGUI implements GUI {
         return 54;
     }
 
+    // ==================== 基岩版表单 ====================
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockFundsForm(player, page);
+        return true;
+    }
+
+    private void sendBedrockFundsForm(Player player, int pageNum) {
+        loadDataAsync().thenAccept(success -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (!player.isOnline()) return;
+
+                String guildName = ColorUtils.stripColor(guild.getName());
+
+                if (!success || totals == null || totals.isEmpty()) {
+                    SimpleForm emptyForm = SimpleForm.builder()
+                            .title(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-title", "&6工会资金 - {guild}", "{guild}", guildName))
+                            .content(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-no-data", "&c暂无存款记录"))
+                            .button(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-back", "&c返回"))
+                            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                                    navigateBack(player)))
+                            .build();
+                    BedrockFormSender.sendForm(player.getUniqueId(), emptyForm);
+                    return;
+                }
+
+                int totalPages = (totalPlayers - 1) / itemsPerPage + 1;
+                final int safePage = Math.max(0, Math.min(pageNum, totalPages - 1));
+                int startIndex = safePage * itemsPerPage;
+                int endIndex = Math.min(startIndex + itemsPerPage, totals.size());
+
+                String content = languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-page-info",
+                        "&f第 {page}/{total} 页\n&f总人数: {count}",
+                        "{page}", String.valueOf(safePage + 1),
+                        "{total}", String.valueOf(totalPages),
+                        "{count}", String.valueOf(totalPlayers));
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                        .title(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-title", "&6工会资金 - {guild}", "{guild}", guildName))
+                        .content(content);
+
+                List<GuildContribution> pageEntries = new ArrayList<>();
+                for (int i = startIndex; i < endIndex; i++) {
+                    GuildContribution entry = totals.get(i);
+                    pageEntries.add(entry);
+                    boolean isOnline = Bukkit.getPlayer(entry.getPlayerUuid()) != null;
+                    String status = isOnline
+                            ? languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-online", "&a在线")
+                            : languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-offline", "&f离线");
+                    builder.button("§e" + entry.getPlayerName()
+                            + " §f- " + formatAmount(entry.getAmount()) + " " + status);
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-prev-page", "&a上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-next-page", "&a下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-refresh", "&a刷新"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.guild-funds.bedrock-back", "&c返回"));
+
+                final int entryCount = pageEntries.size();
+                final int curPage = safePage;
+                final int totPages = totalPages;
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int id = response.clickedButtonId();
+                    if (id < entryCount) {
+                        showPlayerDetails(player, pageEntries.get(id));
+                        sendBedrockFundsForm(player, curPage);
+                    } else if (id == entryCount) {
+                        sendBedrockFundsForm(player, curPage > 0 ? curPage - 1 : curPage);
+                    } else if (id == entryCount + 1) {
+                        sendBedrockFundsForm(player, curPage < totPages - 1 ? curPage + 1 : curPage);
+                    } else if (id == entryCount + 2) {
+                        sendBedrockFundsForm(player, curPage);
+                    } else {
+                        navigateBack(player);
+                    }
+                }));
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    // ==================== Java Inventory 布局 ====================
+
     @Override
     public void setupInventory(Inventory inventory) {
         fillBorder(inventory);
@@ -89,10 +186,9 @@ public class GuildFundsGUI implements GUI {
                     inventory.setItem(22, error);
                     setupBasicNav(inventory);
                 }
+                plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
             });
         });
-
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
     }
 
     @Override

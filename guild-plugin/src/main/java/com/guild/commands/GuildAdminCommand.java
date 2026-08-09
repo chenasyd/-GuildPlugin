@@ -48,6 +48,13 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         
+        // 记录管理指令到文件日志
+        if (plugin.getFileLogger() != null) {
+            String sourceName = (sender instanceof Player) ? ((Player) sender).getName() : "Console";
+            plugin.getFileLogger().logAdmin(sourceName, 
+                "/" + command.getName() + " " + String.join(" ", args));
+        }
+        
         if (args.length == 0) {
             if (sender instanceof Player player) {
                 // 打开管理员GUI
@@ -840,6 +847,17 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
                 "admin.update.source", "&eSource: &f{source}").replace("{source}", info.source)));
             sendMessage(sender, ColorUtils.colorize(languageManager.getCoreMessage(
                 "admin.update.current", "&eCurrent: &fv{version}").replace("{version}", localVersion)));
+
+            // Warn if local version is not official format
+            UpdateManager.PluginVersion localParsed = UpdateManager.parseVersion(localVersion);
+            if (localParsed == null || !localParsed.official) {
+                sendMessage(sender, ColorUtils.colorize(languageManager.getCoreMessage(
+                    "admin.update.third-party-warning",
+                    "&c[GuildPlugin] Current version \"{version}\" differs from official naming convention. "
+                        + "This may be a third-party fork not officially maintained.")
+                    .replace("{version}", localVersion)));
+            }
+
             sendMessage(sender, ColorUtils.colorize(languageManager.getCoreMessage(
                 cmp < 0 ? "admin.update.latest" : "admin.update.latest-up-to-date",
                 "&eLatest: &fv{version}").replace("{version}", info.version)));
@@ -1358,9 +1376,9 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        // ===== Phase 1: 重载前快照 =====
+        // ===== 重载前快照 =====
         sender.sendMessage(ColorUtils.colorize("&6========== 模块重载测试: " + moduleId + " =========="));
-        sender.sendMessage(ColorUtils.colorize("&e>>> Phase 1: 重载前按钮状态 <<<"));
+        sender.sendMessage(ColorUtils.colorize("&e>>> 重载前按钮状态 <<<"));
 
         GUIExtensionHook guiHook = mm.getRegistry().getGuiExtensionHook();
         String[] guiTypes = {"GuildSettingsGUI", "GuildInfoGUI", "MainGuildGUI"};
@@ -1398,9 +1416,9 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        // ===== Phase 2: 执行重载 =====
+        // ===== 执行重载 =====
         sender.sendMessage("");
-        sender.sendMessage(ColorUtils.colorize("&e>>> Phase 2: 执行 reloadModule(\"" + moduleId + "\") <<<"));
+        sender.sendMessage(ColorUtils.colorize("&e>>> 执行 reloadModule(\"" + moduleId + "\") <<<"));
 
         boolean success = mm.reloadModule(moduleId);
         if (success) {
@@ -1411,9 +1429,9 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        // ===== Phase 3: 重载后对比 =====
+        // ===== 重载后对比 =====
         sender.sendMessage("");
-        sender.sendMessage(ColorUtils.colorize("&e>>> Phase 3: 重载后按钮状态 <<<"));
+        sender.sendMessage(ColorUtils.colorize("&e>>> 重载后按钮状态 <<<"));
 
         int changed = 0;
         int unchanged = 0;

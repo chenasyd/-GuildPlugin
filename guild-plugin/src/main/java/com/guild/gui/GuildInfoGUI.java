@@ -16,9 +16,13 @@ import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.module.ModuleManager;
 import com.guild.core.module.hook.GUIExtensionHook;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.PlaceholderUtils;
+import com.guild.core.language.LanguageManager;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.models.Guild;
 
 /**
@@ -35,6 +39,15 @@ public class GuildInfoGUI implements GUI {
 
     /** GUI 类型标识符（用于扩展点注册） */
     public static final String GUI_TYPE = "GuildInfoGUI";
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_SUMMARY = "SUMMARY";
+    public static final String FUNC_STATS = "STATS";
+    public static final String FUNC_ECONOMY = "ECONOMY";
+    public static final String FUNC_STATUS = "STATUS";
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_BACK = "BACK";
 
     /** 第1页模块预留槽位映射（按顺序排列） */
     private static final int[] PAGE1_MODULE_SLOTS = {
@@ -97,7 +110,62 @@ public class GuildInfoGUI implements GUI {
     public int getSize() {
         return 54;
     }
-    
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        // 异步获取成员数量后构建表单
+        plugin.getGuildService().getGuildMemberCountAsync(guild.getId()).thenAccept(memberCount -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (!player.isOnline()) return;
+
+                LanguageManager lang = plugin.getLanguageManager();
+
+                String createdTime = guild.getCreatedAt() != null
+                        ? guild.getCreatedAt().format(com.guild.core.time.TimeProvider.FULL_FORMATTER)
+                        : lang.getGuiColoredMessage(player, "gui.common.unknown", "未知");
+                String tagText = guild.getTag() != null ? "[" + guild.getTag() + "]" : lang.getGuiColoredMessage(player, "gui.guild-info.no-tag", "无");
+                String statusText = guild.isFrozen() ? "§c" + lang.getGuiColoredMessage(player, "gui.guild-info.status-frozen", "已冻结") : "§a" + lang.getGuiColoredMessage(player, "gui.guild-info.status-normal", "正常");
+
+                StringBuilder sb = new StringBuilder();
+                sb.append("§6").append(guild.getName()).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.tag", "标签")).append(": §e").append(tagText).append("\n");
+                if (guild.getDescription() != null && !guild.getDescription().isEmpty()) {
+                    sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.description", "描述")).append(": ").append(guild.getDescription()).append("\n");
+                }
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.leader", "会长")).append(": §e").append(guild.getLeaderName()).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.created-time", "创建时间")).append(": ").append(createdTime).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.level", "等级")).append(": §e").append(guild.getLevel()).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.members", "成员")).append(": §e").append(memberCount).append("/")
+                        .append(guild.getMaxMembers()).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.balance", "资金")).append(": §a")
+                        .append(plugin.getEconomyManager().format(guild.getBalance())).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.next-level-requirement", "下级所需")).append(": ").append(getNextLevelRequirement(guild.getLevel())).append("\n");
+                sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.bedrock-status-label", "状态")).append(": ").append(statusText);
+
+                SimpleForm form = SimpleForm.builder()
+                        .title(lang.getGuiColoredMessage(player, "gui.guild-info.bedrock-title", "&6工会信息"))
+                        .content(sb.toString())
+                        .button(lang.getGuiColoredMessage(player, "gui.guild-info.bedrock-guild-funds", "&a工会资金"))
+                        .button(lang.getGuiColoredMessage(player, "gui.guild-info.bedrock-back-to-main", "&c返回主菜单"))
+                        .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                            switch (response.clickedButtonId()) {
+                                case 0 -> plugin.getGuiManager().openGUI(player,
+                                        new GuildFundsGUI(plugin, guild, player, 0, "GuildInfoGUI"));
+                                case 1 -> plugin.getGuiManager().openGUI(player,
+                                        new MainGuildGUI(plugin, player));
+                            }
+                        }))
+                        .build();
+
+                BedrockFormSender.sendForm(player.getUniqueId(), form);
+            });
+        });
+
+        return true; // 异步处理，已接管
+    }
+
     @Override
     public void setupInventory(Inventory inventory) {
         this.inventory = inventory;
@@ -118,7 +186,7 @@ public class GuildInfoGUI implements GUI {
             setupPaginationButtons(inventory);
         }
 
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
 
     /**
@@ -271,6 +339,9 @@ public class GuildInfoGUI implements GUI {
                     ColorUtils.colorize("&e" + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.funds-hint", "单击查看成员存款详情"))
                 );
                 inventory.setItem(28, updatedEconomy);
+
+                // 异步刷新后重新应用图像模式（将新放置的物品转换为透明载体）
+                plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
             });
         });
     }

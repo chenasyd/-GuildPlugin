@@ -6,12 +6,16 @@ import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
 import com.guild.models.Guild;
 import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.geyser.BedrockFormSender;
+import com.guild.core.geyser.PlayerConnectionService;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.geysermc.cumulus.form.CustomForm;
+import org.geysermc.cumulus.form.SimpleForm;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +24,13 @@ import java.util.List;
  * 经济管理GUI
  */
 public class EconomyManagementGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_PREV_PAGE = "PREV_PAGE";
+    public static final String FUNC_NEXT_PAGE = "NEXT_PAGE";
+    public static final String FUNC_PAGE_INFO = "PAGE_INFO";
+    public static final String FUNC_REFRESH = "REFRESH";
+    public static final String FUNC_BACK = "BACK";
 
     private final GuildPlugin plugin;
     private final Player player;
@@ -64,7 +75,7 @@ public class EconomyManagementGUI implements GUI {
         // 设置操作按钮
         setupActionButtons(inventory);
 
-        plugin.getGuiManager().applyImageModeIfNeeded(inventory, getGuiType());
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
     
     private void setupGuildList(Inventory inventory) {
@@ -129,7 +140,7 @@ public class EconomyManagementGUI implements GUI {
 
     private void setupActionButtons(Inventory inventory) {
         // 返回按钮
-        inventory.setItem(46, createItem(Material.BARRIER,
+        inventory.setItem(46, createItem(Material.ARROW,
             ColorUtils.colorize(languageManager.getGuiMessage(player, "gui.economy-management.back", "&c返回"))));
 
         // 刷新按钮
@@ -282,6 +293,130 @@ public class EconomyManagementGUI implements GUI {
     }
     
     @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+        sendBedrockEconomyList(player, 0);
+        return true;
+    }
+
+    private void sendBedrockEconomyList(Player player, int page) {
+        plugin.getGuildService().getAllGuildsAsync().thenAccept(guilds -> {
+            CompatibleScheduler.runTask(plugin, player, () -> {
+                if (!player.isOnline()) return;
+
+                int itemsPerPage = 10;
+                int totalPages = Math.max(1, (int) Math.ceil((double) guilds.size() / itemsPerPage));
+                final int safePage = Math.max(0, Math.min(page, totalPages - 1));
+                int startIndex = safePage * itemsPerPage;
+                int endIndex = Math.min(startIndex + itemsPerPage, guilds.size());
+
+                SimpleForm.Builder builder = SimpleForm.builder()
+                    .title(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-title", "&e经济管理"))
+                    .content(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-page-info", "&f第 {current}/{total} 页 | 共 {count} 个工会", "{current}", String.valueOf(safePage + 1), "{total}", String.valueOf(totalPages), "{count}", String.valueOf(guilds.size())));
+
+                List<Guild> pageGuilds = new ArrayList<>();
+                for (int i = startIndex; i < endIndex; i++) {
+                    Guild g = guilds.get(i);
+                    pageGuilds.add(g);
+                    builder.button("§6" + g.getName() + " §f- " + plugin.getEconomyManager().format(g.getBalance()));
+                }
+
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-refresh", "&a刷新列表"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-prev-page", "&e上一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-next-page", "&e下一页"));
+                builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-back", "&c返回"));
+
+                final int navOffset = pageGuilds.size();
+
+                builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    int id = response.clickedButtonId();
+                    if (id < navOffset) {
+                        sendBedrockEconomyActions(player, pageGuilds.get(id), safePage);
+                    } else if (id == navOffset) {
+                        sendBedrockEconomyList(player, safePage);
+                    } else if (id == navOffset + 1) {
+                        if (safePage > 0) sendBedrockEconomyList(player, safePage - 1);
+                        else sendBedrockEconomyList(player, safePage);
+                    } else if (id == navOffset + 2) {
+                        if (safePage < totalPages - 1) sendBedrockEconomyList(player, safePage + 1);
+                        else sendBedrockEconomyList(player, safePage);
+                    } else {
+                        plugin.getGuiManager().openGUI(player, new AdminGuildGUI(plugin, player));
+                    }
+                }));
+
+                builder.closedResultHandler(response -> {});
+
+                BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+            });
+        });
+    }
+
+    private void sendBedrockEconomyActions(Player player, Guild guild, int page) {
+        SimpleForm.Builder builder = SimpleForm.builder()
+            .title(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-actions-title", "&e经济管理 - {guild}", "{guild}", guild.getName()))
+            .content(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-actions-content", "&f当前资金: &a{balance}\n&f会长: &e{leader}\n&f等级: &e{level}", "{balance}", plugin.getEconomyManager().format(guild.getBalance()), "{leader}", guild.getLeaderName(), "{level}", String.valueOf(guild.getLevel())));
+
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-set-funds", "&e设置资金"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-add-funds", "&a增加资金"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-clear-funds", "&c清空资金"));
+        builder.button(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-back-to-list", "&c返回列表"));
+
+        builder.validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+            switch (response.clickedButtonId()) {
+                case 0:
+                    sendBedrockAmountInput(player, guild, "set", page);
+                    break;
+                case 1:
+                    sendBedrockAmountInput(player, guild, "add", page);
+                    break;
+                case 2:
+                    plugin.getGuiManager().openGUI(player,
+                        new ConfirmChangeFundsGUI(plugin, guild, player, "remove", guild.getBalance()));
+                    break;
+                case 3:
+                    sendBedrockEconomyList(player, page);
+                    break;
+            }
+        }));
+
+        builder.closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+            sendBedrockEconomyList(player, page)));
+
+        BedrockFormSender.sendForm(player.getUniqueId(), builder.build());
+    }
+
+    private void sendBedrockAmountInput(Player player, Guild guild, String operationType, int page) {
+        String title = operationType.equals("set")
+            ? languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-set-title", "&e设置资金")
+            : languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-add-title", "&a增加资金");
+        CustomForm form = CustomForm.builder()
+            .title(title + " - " + guild.getName())
+            .input(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-input-label", "&f请输入金额"), "0", "")
+            .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                String input = response.getInput(0);
+                try {
+                    double amount = Double.parseDouble(input.trim());
+                    if (amount <= 0) {
+                        player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-invalid-amount", "&c金额必须大于0！"));
+                        sendBedrockEconomyActions(player, guild, page);
+                        return;
+                    }
+                    plugin.getGuiManager().openGUI(player,
+                        new ConfirmChangeFundsGUI(plugin, guild, player, operationType, amount));
+                } catch (NumberFormatException e) {
+                    player.sendMessage(languageManager.getGuiColoredMessage(player, "gui.economy-management.bedrock-invalid-number", "&c无效的数字！"));
+                    sendBedrockEconomyActions(player, guild, page);
+                }
+            }))
+            .closedResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () ->
+                sendBedrockEconomyActions(player, guild, page)))
+            .build();
+
+        BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
+    @Override
     public void onClose(Player player) {
         // 关闭时的处理
     }
@@ -289,6 +424,9 @@ public class EconomyManagementGUI implements GUI {
     @Override
     public void refresh(Player player) {
         if (player.isOnline()) {
+            // 基岩版玩家由 openBedrockForm 的异步方法自行刷新，
+            // 跳过 GUIManager.refreshGUI 避免与 Cumulus 表单冲突
+            if (PlayerConnectionService.isBedrockPlayer(player)) return;
             plugin.getGuiManager().refreshGUI(player);
         }
     }

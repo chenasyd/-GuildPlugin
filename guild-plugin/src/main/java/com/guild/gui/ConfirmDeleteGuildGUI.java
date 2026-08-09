@@ -3,8 +3,11 @@ package com.guild.gui;
 import com.guild.GuildPlugin;
 import com.guild.core.gui.GUI;
 import com.guild.core.language.LanguageManager;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
+
+import org.geysermc.cumulus.form.SimpleForm;
 import com.guild.models.Guild;
 import com.guild.models.GuildMember;
 import org.bukkit.Material;
@@ -20,6 +23,11 @@ import java.util.Arrays;
  * 确认删除工会GUI
  */
 public class ConfirmDeleteGuildGUI implements GUI {
+
+    // ── 图像模式功能常量 ──
+    public static final String FUNC_CONFIRM = "CONFIRM";
+    public static final String FUNC_INFO = "INFO";
+    public static final String FUNC_CANCEL = "CANCEL";
 
     private final GuildPlugin plugin;
     private final LanguageManager languageManager;
@@ -50,7 +58,35 @@ public class ConfirmDeleteGuildGUI implements GUI {
     public int getSize() {
         return 27;
     }
-    
+
+    @Override
+    public boolean openBedrockForm(Player player) {
+        if (!BedrockFormSender.isAvailable()) return false;
+
+        String guildName = ColorUtils.stripColor(guild.getName());
+        String content = languageManager.getGuiColoredMessage(player, "gui.confirm-delete-guild.bedrock-content",
+                "&f工会: &e{guild}\n&f你确定要删除这个工会吗？\n&c此操作将永久删除工会！\n&c所有成员将被移除！\n&c此操作不可撤销！",
+                "{guild}", guildName);
+
+        SimpleForm form = SimpleForm.builder()
+                .title(languageManager.getGuiColoredMessage(player, "gui.confirm-delete-guild.bedrock-title", "&4确认删除工会"))
+                .content(content)
+                .button(languageManager.getGuiColoredMessage(player, "gui.confirm-delete-guild.bedrock-confirm", "&4确认删除"))
+                .button(languageManager.getGuiColoredMessage(player, "gui.confirm-delete-guild.bedrock-cancel", "&a取消"))
+                .validResultHandler(response -> CompatibleScheduler.runTask(plugin, player, () -> {
+                    if (response.clickedButtonId() == 0) {
+                        handleConfirmDelete(player);
+                    } else {
+                        handleCancel(player);
+                    }
+                }))
+                .closedResultHandler(() -> CompatibleScheduler.runTask(plugin, player, () ->
+                        handleCancel(player)))
+                .build();
+
+        return BedrockFormSender.sendForm(player.getUniqueId(), form);
+    }
+
     @Override
     public void setupInventory(Inventory inventory) {
         // 填充边框
@@ -61,6 +97,8 @@ public class ConfirmDeleteGuildGUI implements GUI {
         
         // 添加确认和取消按钮
         setupButtons(inventory);
+
+        plugin.getGuiManager().applyImageModeIfNeeded(player, inventory, getGuiType());
     }
     
     @Override

@@ -13,21 +13,29 @@ import com.guild.sdk.economy.CurrencyManager;
 import com.guild.commands.GuildCommand;
 import com.guild.commands.GuildAdminCommand;
 import com.guild.commands.GuildModuleCommand;
+import com.guild.commands.BedrockFormTestCommand;
 import com.guild.listeners.PlayerListener;
 import com.guild.listeners.GuildListener;
 import com.guild.services.GuildService;
 import com.guild.comm.api.BungeeClientAPI;
 import com.guild.comm.api.CommAPI;
 import com.guild.core.gui.GUI;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.geyser.GeyserAPI;
+import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.module.ModuleManager;
 import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.utils.PluginFileLogger;
 import com.guild.core.utils.ServerUtils;
 import com.guild.core.utils.TestUtils;
 import com.guild.metrics.GuildMetrics;
 import com.guild.update.UpdateChecker;
 import com.guild.update.UpdateManager;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.logging.Logger;
@@ -50,9 +58,11 @@ public class GuildPlugin extends JavaPlugin {
     private com.guild.services.GuildInvestmentService guildInvestmentService;
     private com.guild.chat.GuildChatManager guildChatManager;
     private ModuleManager moduleManager;
+    private volatile boolean modulesUnloaded = false;
     private GuildMetrics guildMetrics;
     private UpdateManager updateManager;
     private UpdateChecker updateChecker;
+    private PluginFileLogger fileLogger;
     // 等级需求配置（key = 当前等级 -> 所需金额达到下一等级）
     private Map<Integer, Double> levelRequirements = new HashMap<>();
     private int maxGuildLevel = 10;
@@ -84,6 +94,11 @@ public class GuildPlugin extends JavaPlugin {
             // 初始化配置管理器
             configManager = new ConfigManager(this);
             serviceContainer.register(ConfigManager.class, configManager);
+
+            // 初始化文件日志管理器（创建 logs/ 目录，按日分割日志文件）
+            fileLogger = new PluginFileLogger(getDataFolder(), getLogger());
+            fileLogger.logSystem("Plugin starting... Server type: " + ServerUtils.getServerType()
+                    + ", Version: " + ServerUtils.getServerVersion());
             
             // 初始化数据库管理器
             databaseManager = new DatabaseManager(this);
@@ -113,14 +128,58 @@ public class GuildPlugin extends JavaPlugin {
             languageManager = new LanguageManager(this);
             serviceContainer.register(LanguageManager.class, languageManager);
 
-            // 初始化 CommAPI 桥接器（生命周期由 GuildPlugin 自身管理）
-            CommAPI.initialize(logger);
+            // ── 通信与基岩版检测层（隔离初始化 — 非致命，失败不影响插件核心功能）──
+            // 注意：BungeeClientAPI 初始化失败时，PlayerConnectionService 会在首次玩家检测时懒初始化重试
+            try {
+                // 初始化 CommAPI 桥接器（生命周期由 GuildPlugin 自身管理）
+                CommAPI.initialize(logger);
+            } catch (Throwable e) {
+                logger.warning("[Init] CommAPI initialization failed (cross-server bridge unavailable): " + e.getMessage());
+            }
+            try {
+                // 初始化 BungeeCord 客户端 API（跨服通信子服端，注册 Plugin Messaging 通道）
+                BungeeClientAPI.initialize(this);
+            } catch (Throwable e) {
+                logger.warning("[Init] BungeeClientAPI initialization failed (BungeeCord proxy detection unavailable): " + e.getMessage());
+            }
+            // 注册代理连接信息回调：代理推送到达后，若玩家已打开 GUI 则刷新为基岩版模式
+            // 解决时序竞争：PlayerJoinEvent 时代理消息可能尚未到达，GUI 按 Java 模式打开
+            BungeeClientAPI.setConnectionInfoCallback(info -> {
+                if (!info.isBedrock()) return;
+                Player player = Bukkit.getPlayer(info.getUuid());
+                if (player == null || !player.isOnline()) return;
+                if (guiManager == null || !guiManager.hasOpenGUI(player)) return;
 
-            // 初始化 BungeeCord 客户端 API（跨服通信子服端，注册 Plugin Messaging 通道）
-            BungeeClientAPI.initialize(this);
-
-            // 初始化 GeyserAPI（基岩版玩家检测，Geyser 未安装时静默降级）
-            GeyserAPI.initialize(logger);
+                // 在实体线程上刷新 GUI（Folia 兼容）
+                CompatibleScheduler.runTask(this, player, () -> {
+                    if (player.isOnline() && guiManager.hasOpenGUI(player)) {
+                        guiManager.refreshGUI(player);
+                        logger.info("[PlayerConnection] Proxy push received, refreshing "
+                                + player.getName() + "'s GUI to Bedrock mode");
+                    }
+                });
+            });
+            try {
+                // 初始化 GeyserAPI（基岩版玩家检测，Geyser 未安装时静默降级）
+                GeyserAPI.initialize(logger);
+            } catch (Throwable e) {
+                logger.warning("[Init] GeyserAPI initialization failed (local Geyser detection unavailable): " + e.getMessage());
+            }
+            try {
+                // 初始化统一连接服务（整合 GeyserAPI + BungeeClientAPI）
+                PlayerConnectionService.initialize(logger);
+            } catch (Throwable e) {
+                logger.warning("[Init] PlayerConnectionService initialization failed: " + e.getMessage());
+            }
+            try {
+                // 初始化基岩版表单发送器（通过 Geyser API 反射）
+                BedrockFormSender.initialize(logger);
+            } catch (Throwable e) {
+                logger.warning("[Init] BedrockFormSender initialization failed (Bedrock forms unavailable): " + e.getMessage());
+            }
+            // 注册代理表单响应回调：代理转发的基岩版表单响应 → BedrockFormSender 触发原始 handler
+            BungeeClientAPI.setFormResponseCallback((formId, responseData) ->
+                    BedrockFormSender.handleFormResponse(formId, responseData));
 
             // 加载等级需求配置
             loadLevelRequirements();
@@ -164,6 +223,22 @@ public class GuildPlugin extends JavaPlugin {
             
             // 注册监听器
             registerListeners();
+
+            // Register plugin disable protection (before modules are loaded)
+            getServer().getPluginManager().registerEvents(new Listener() {
+                @EventHandler
+                public void onPluginDisable(PluginDisableEvent event) {
+                    if (event.getPlugin() == GuildPlugin.this) {
+                        // Bukkit is disabling us (e.g., /reload or plugin manager)
+                        // Ensure modules are properly unloaded before Bukkit removes our listeners
+                        if (moduleManager != null && !modulesUnloaded) {
+                            modulesUnloaded = true;
+                            getLogger().info("[Module] Plugin disable detected — unloading all modules");
+                            moduleManager.unloadAllModules();
+                        }
+                    }
+                }
+            }, this);
             
             // 加载所有扩展模块（在核心服务全部就绪后）
             moduleManager.loadAllModules();
@@ -173,8 +248,12 @@ public class GuildPlugin extends JavaPlugin {
             
             logger.info("Guild Plugin started successfully!");
             logger.info("Compatibility mode: " + (ServerUtils.isFolia() ? "Folia" : "Spigot"));
+            if (fileLogger != null) {
+                fileLogger.logSystem("Plugin started successfully (compatibility mode: "
+                        + (ServerUtils.isFolia() ? "Folia" : "Spigot") + ")");
+            }
             
-        } catch (Exception e) {
+        } catch (Throwable e) {
             logger.severe("Guild Plugin failed to start: " + e.getMessage());
             e.printStackTrace();
             getServer().getPluginManager().disablePlugin(this);
@@ -203,10 +282,20 @@ public class GuildPlugin extends JavaPlugin {
 
             // 关闭 GeyserAPI
             GeyserAPI.shutdown();
+
+            // 关闭基岩版表单发送器（清理待响应表单）
+            BedrockFormSender.shutdown();
             
             // 卸载所有扩展模块
-            if (moduleManager != null) {
+            if (moduleManager != null && !modulesUnloaded) {
+                modulesUnloaded = true;
                 moduleManager.unloadAllModules();
+            }
+
+            // 关闭文件日志管理器
+            if (fileLogger != null) {
+                fileLogger.logSystem("Plugin shutting down...");
+                fileLogger.shutdown();
             }
 
             logger.info("Guild Plugin has been shut down");
@@ -228,6 +317,13 @@ public class GuildPlugin extends JavaPlugin {
         getCommand("guildadmin").setTabCompleter(guildAdminCommand);
         getCommand("guildmodule").setExecutor(guildModuleCommand);
         getCommand("guildmodule").setTabCompleter(guildModuleCommand);
+
+        // 仅在 Geyser/Cumulus 可用时注册基岩表单测试指令（避免 NoClassDefFoundError）
+        if (BedrockFormSender.isAvailable()) {
+            BedrockFormTestCommand bedrockFormTestCommand = new BedrockFormTestCommand(this);
+            getCommand("bformtest").setExecutor(bedrockFormTestCommand);
+            getCommand("bformtest").setTabCompleter(bedrockFormTestCommand);
+        }
     }
     
     private void registerListeners() {
@@ -330,6 +426,10 @@ public class GuildPlugin extends JavaPlugin {
 
     public UpdateManager getUpdateManager() {
         return updateManager;
+    }
+
+    public PluginFileLogger getFileLogger() {
+        return fileLogger;
     }
 
     /**
