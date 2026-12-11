@@ -1,0 +1,123 @@
+name: GuildPlugin
+version: ${project.version}
+main: com.guild.GuildPlugin
+api-version: '1.20'
+authors: [chenasyd]
+description: A feature-complete Minecraft guild/faction system supporting Spigot and Folia
+website: https://github.com/chenasyd
+softdepend: [PlaceholderAPI, Vault, Geyser-Spigot, ImagoCore, NBTAPI, WorldGuard, WorldEdit]
+
+load: POSTWORLD
+folia-supported: true
+
+commands:
+  guild:
+    description: Main guild command and GUI
+    usage: /guild help
+    aliases: [g, 公会]
+    permission: guild.use
+  guildadmin:
+    description: Guild admin commands and GUI
+    usage: /guildadmin help
+    aliases: [ga, 公会管理]
+    permission: guild.admin
+  guildmodule:
+    description: Hot-load/unload modules at runtime
+    usage: /guildmodule list
+    aliases: [gm]
+    permission: guild.admin.module
+  bformtest:
+    description: Bedrock form GUI preview test
+    usage: /bformtest [simple|custom|modal]
+    permission: guild.use
+  guildworld:
+    description: Guild world management (void worlds, recovery)
+    usage: /guildworld help
+    aliases: [gworld, 公会世界]
+    permission: guild.admin.world
+  guildwar:
+    description: Fixed-map guild war (team PVP)
+    usage: /guildwar help
+    aliases: [gwar, 公会战]
+    permission: guild.war
+
+permissions:
+  guild.use:
+    description: Allows using the guild system
+    default: true
+  guild.admin:
+    description: Guild administrator privileges
+    default: op
+  guild.create:
+    description: Allows creating a guild
+    default: true
+  guild.invite:
+    description: Allows inviting players to join the guild
+    default: true
+  guild.kick:
+    description: Allows kicking guild members
+    default: true
+  guild.promote:
+    description: Allows promoting guild members
+    default: true
+  guild.demote:
+    description: Allows demoting guild members
+    default: true
+  guild.delete:
+    description: Allows deleting the guild
+    default: op
+  guild.sethome:
+    description: Allows setting the guild home
+    default: true
+  guild.home:
+    description: Allows teleporting to the guild home
+    default: true
+  guild.relation:
+    description: Allows managing guild relations
+    default: true
+  guild.economy:
+    description: Allows managing guild economy
+    default: true
+  guild.deposit:
+    description: Allows depositing funds to the guild
+    default: true
+  guild.withdraw:
+    description: Allows withdrawing funds from the guild
+    default: true
+  guild.transfer:
+    description: Allows transferring funds to other guilds
+    default: true
+  guild.chat:
+    description: Allows using guild chat
+    default: true
+  guild.admin.module:
+    description: Allows managing modules (list/load/unload/reload)
+    default: op
+  guild.admin.update:
+    description: Allows downloading and installing plugin updates
+    default: op
+  guild.admin.world:
+    description: Allows managing guild worlds (create/load/unload/delete/recover)
+    default: op
+  guild.war:
+    description: Allows using guild war commands
+    default: true
+  guild.war.admin:
+    description: Allows force-ending guild wars
+    default: op
+  guild.territory.info:
+    description: View guild territory in the current world
+    default: true
+  guild.territory.claim:
+    description: Claim guild territory (officers/leaders; requires WorldGuard)
+    default: true
+  guild.territory.unclaim:
+    description: Unclaim guild territory in the current world
+    default: true
+  guild.territory.admin:
+    description: Territory module administration
+    default: op
+    children:
+      guild.territory.info: true
+      guild.territory.claim: true
+      guild.territory.unclaim: true

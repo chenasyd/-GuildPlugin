@@ -1,0 +1,32 @@
+# Maven build output
+/target/
+**/target/
+dependency-reduced-pom.xml
+**/dependency-reduced-pom.xml
+# IDE / OS metadata
+/.idea/
+*.iml
+.DS_Store
+*.txt
+*.log
+*.py
+*.pyc
+
+# i18n pending translation tracking (dev-local only)
+Wiki/i18n-pending-keys.md
+
+# Dev guide (local only)
+DEV-GUIDE.md
+i18n-missing-keys.txt
+/ImagoCore/
+/Plugins/
+/resourcepacks/GuildPlugin开发/
+/ImagoCore Web/dist/
+/ImagoCore Web/node_modules/
+/tmp_check/
+
+# test
+/ImagoCore Web/
+/Wiki/World-War-I18N.md
+/temp/
+/docs/

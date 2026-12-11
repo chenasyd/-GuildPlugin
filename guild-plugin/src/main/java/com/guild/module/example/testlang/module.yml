@@ -1,0 +1,12 @@
+id: testlang
+name: "Language Test Module"
+version: 1.0.0
+author: "GuildPlugin Team"
+description: "Diagnostic module for testing the multi-language system"
+type: utility
+api-version: 1.6.7
+main: com.guild.module.example.testlang.LanguageTestModule
+folia-compatible: true
+depends: []
+soft-depends: []
+permissions: []

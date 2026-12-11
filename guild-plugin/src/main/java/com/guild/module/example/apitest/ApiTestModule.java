@@ -1,0 +1,174 @@
+package com.guild.module.example.apitest;
+
+import com.guild.core.module.GuildModule;
+import com.guild.core.module.ModuleContext;
+import com.guild.core.module.ModuleDescriptor;
+import com.guild.core.module.ModuleState;
+import com.guild.core.module.hook.GUIExtensionHook;
+import com.guild.sdk.GuildPluginAPI;
+import com.guild.sdk.data.GuildData;
+import com.guild.sdk.data.MemberData;
+import com.guild.sdk.event.*;
+import com.guild.sdk.placeholder.PlaceholderProvider;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.*;
+
+/**
+ * API Test Module — verifies availability of all public SDK APIs.
+ * <p>
+ * Invoke tests via /guild apitest subcommand.
+ */
+public class ApiTestModule implements GuildModule {
+
+    private ModuleContext context;
+    private ModuleDescriptor descriptor;
+    private ModuleState state = ModuleState.UNLOADED;
+    private final List<String> testLog = Collections.synchronizedList(new ArrayList<>());
+
+    @Override
+    public void onEnable(ModuleContext context) throws Exception {
+        this.context = context;
+        this.state = ModuleState.ACTIVE;
+        GuildPluginAPI api = context.getApi();
+
+        // 1. 注册测试命令
+        api.registerSubCommand("api-test", "guild", "apitest",
+                new ApiTestCommandHandler(this), "guild.apitest.use");
+
+        // 2. 注册 GUI 按钮（在 GuildSettingsGUI 自动找一个槽位，多语言支持）
+        ItemStack btn = new ItemStack(Material.ENCHANTED_BOOK);
+        org.bukkit.inventory.meta.ItemMeta meta = btn.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName("API Test Panel"); // 回退文本，实际由 getDisplayItem 按模块语言解析
+            meta.setLore(List.of("Click to open SDK test interface"));
+            btn.setItemMeta(meta);
+        }
+        api.registerGUIButton("GuildSettingsGUI", GUIExtensionHook.AUTO_SLOT,
+                btn, "api-test", (player, ctx) -> openTestGUI(player),
+                "module.apitest.button-name",
+                "module.apitest.button-desc");
+
+        // 3. 注册事件监听器
+        registerAllEventHandlers(api);
+
+        // 4. 注册占位符提供者
+        api.registerPlaceholderProvider("api-test", new RegionCountProvider());
+
+        context.getLogger().info("[ApiTest] Module enabled — use /guild apitest help to see test commands");
+    }
+
+    @Override
+    public void onDisable() {
+        this.state = ModuleState.UNLOADED;
+    }
+
+    @Override
+    public ModuleDescriptor getDescriptor() { return descriptor; }
+    @Override
+    public void setDescriptor(ModuleDescriptor descriptor) { this.descriptor = descriptor; }
+    @Override
+    public ModuleState getState() { return state; }
+
+    ModuleContext getContext() { return context; }
+
+    void log(String msg) {
+        String entry = "[ApiTest] " + msg;
+        testLog.add(entry);
+        context.getLogger().info(entry);
+    }
+
+    List<String> getTestLog() { return new ArrayList<>(testLog); }
+    void clearLog() { testLog.clear(); }
+
+    // ==================== 事件处理器注册 ====================
+
+    private void registerAllEventHandlers(GuildPluginAPI api) {
+
+        api.onGuildCreate(new GuildEventHandler() {
+            @Override public void onEvent(GuildEventData d) { log("Guild created: " + d.getGuildName() + " (ID=" + d.getGuildId() + ")"); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+
+        api.onGuildDelete(new GuildEventHandler() {
+            @Override public void onEvent(GuildEventData d) { log("Guild deleted: " + d.getGuildName()); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+
+        api.onMemberJoin(new MemberEventHandler() {
+            @Override public void onEvent(MemberEventData d) { log("Member joined: " + d.getPlayerName() + " → " + d.getGuildName()); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+
+        api.onMemberLeave(new MemberEventHandler() {
+            @Override public void onEvent(MemberEventData d) { log("Member left: " + d.getPlayerName() + " (" + d.getEventType() + ")"); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+
+        api.onEconomyDeposit(new EconomyEventHandler() {
+            @Override public void onEvent(EconomyEventData d) { log(d.getPlayerName() + " deposited " + d.getAmount() + " → " + d.getGuildName()); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+
+        api.onEconomyWithdraw(new EconomyEventHandler() {
+            @Override public void onEvent(EconomyEventData d) { log(d.getPlayerName() + " withdrew " + d.getAmount() + " ← " + d.getGuildName()); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+
+        api.onMemberRoleChange(new MemberRoleChangeEventHandler() {
+            @Override public void onEvent(MemberRoleChangeEventData d) { log(d.getPlayerName() + " role: " + d.getOldRole() + " → " + d.getNewRole()); }
+            @Override public Object getModuleInstance() { return ApiTestModule.this; }
+        });
+    }
+
+    // ==================== GUI ====================
+
+    void openTestGUI(Player player) {
+        context.openGUI(player, new ApiTestPanelGUI(this));
+    }
+
+    void runTest(Player player, String test) {
+        TestRunner runner = new TestRunner(this, player);
+        Map<String, Runnable> tests = Map.of(
+            "query", runner::testQuery,
+            "member", runner::testMember,
+            "economy", runner::testEconomy,
+            "http", runner::testHttp,
+            "placeholder", runner::testPlaceholder,
+            "time", runner::testTimeAndConsole
+        );
+        tests.getOrDefault(test, () -> player.sendMessage("§cUnknown test: " + test)).run();
+    }
+
+    // ==================== Placeholder 演示: Region 人数统计 ====================
+
+    class RegionCountProvider implements PlaceholderProvider {
+        @Override
+        public String getIdentifier() { return "apitest"; }
+
+        @Override
+        public String onRequest(Player player, String params) {
+            if (player == null) return "N/A";
+            // 格式: regioncount_{guildName}
+            if (params.startsWith("regioncount_")) {
+                return "0"; // 需要 WorldGuard 依赖才能实现实际逻辑
+            }
+            if (params.equals("invested")) {
+                try {
+                        GuildData g = context.getApi().getPlayerGuild(player.getUniqueId()).getNow(null);
+                        if (g == null) return "0";
+                        // 尽量非阻塞地获取成员列表；若不可用则返回默认
+                        List<MemberData> members = context.getApi().getGuildMembers(g.getId()).getNow(Collections.emptyList());
+                        MemberData self = members.stream()
+                            .filter(m -> m.getPlayerUuid().equals(player.getUniqueId()))
+                            .findFirst().orElse(null);
+                        return String.format("%.0f", self != null ? self.getInvestedBalance() : 0.0);
+                } catch (Exception ignored) { return "0"; }
+            }
+            return "§7[ApiTest:" + params + "]";
+        }
+    }
+}

@@ -1,0 +1,16 @@
+id: guild-stats
+name: "公会数据统计"
+version: 1.0.0
+author: "GuildPlugin Team"
+description: "Guild overview stats + server ranking (example module)"
+type: mixed
+api-version: 1.6.7
+main: com.guild.module.example.stats.GuildStatsModule
+folia-compatible: true
+depends: []
+soft-depends: []
+permissions:
+  - guild.stats.view
+  - guild.stats.top
+  - guild.stats.admin.refresh
+  - guild.stats.admin.export

@@ -1,0 +1,18 @@
+# ============================================================
+# Module Language Global Configuration
+# ============================================================
+# Controls the default language for all guild modules (announcement / member-rank / quest / stats, etc.).
+# Module message files are located at lang/modules/{module-directory}/{language}.yml
+#
+# This configuration is completely independent from the plugin core (language.default in config.yml).
+# The plugin core language is used for core/gui messages; the module language is only used for module messages.
+# Both are loaded independently at startup and reload, without affecting each other.
+#
+# Bundled core/GUI languages (26): en, zh, pl, br, de, fr, ru, zh_tw, ms, ja, ko, es, pt, it, nl, sv, tr, vi, th, cs, uk, ro, hu, da, fi, no
+# Module packs: announcement / apitest / builtin-activity / member-rank / quest / stats / testlang / guild-territory (subset of langs per module).
+# ============================================================
+
+language:
+  # Default module language
+  # Falls back to "en" if not set or the corresponding language file does not exist
+  default: "en"

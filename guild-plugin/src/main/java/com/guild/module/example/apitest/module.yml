@@ -1,0 +1,14 @@
+id: api-test
+name: "API Test Module"
+version: 1.0.0
+author: "GuildPlugin Dev"
+description: "Test and verification module covering all SDK APIs"
+type: mixed
+api-version: 1.6.7
+main: com.guild.module.example.apitest.ApiTestModule
+folia-compatible: true
+depends: []
+soft-depends: ["WorldGuard"]
+permissions:
+  - guild.apitest.use
+  - guild.apitest.admin
