@@ -608,6 +608,10 @@ public class GuildPlugin extends JavaPlugin {
         return updateManager;
     }
 
+    public UpdateChecker getUpdateChecker() {
+        return updateChecker;
+    }
+
     public PluginFileLogger getFileLogger() {
         return fileLogger;
     }
@@ -655,6 +659,9 @@ public class GuildPlugin extends JavaPlugin {
         reloadLevelRequirements();
         if (telemetryService != null) {
             telemetryService.reloadFromConfig();
+        }
+        if (updateChecker != null) {
+            updateChecker.reloadFromConfig();
         }
         com.guild.core.utils.PlaceholderUtils.reloadRoleConfigCache();
 

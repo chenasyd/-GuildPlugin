@@ -1075,3 +1075,6 @@ telemetry.declined-broadcast: "&7[GuildPlugin] &f{player} &7已拒绝匿名遥�
 telemetry.already-accepted: "&a本服务器已开启遥测。"
 telemetry.already-declined: "&7本服务器已拒绝遥测。"
 telemetry.reset: "&e已清除遥测同意记录，OP 再次进服时会重新询问。"
+
+admin.update.fork-manual-hint: "&e[GuildPlugin] 检测到非官方/二改版本，请谨慎对比版本；二改构建不会自动联网检查更新。"
+admin.update.fork-download-caution: "&c[GuildPlugin] 当前为二改/非官方构建，官方 JAR 可能不兼容你的修改，替换前请备份。"

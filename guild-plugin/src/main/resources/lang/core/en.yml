@@ -1075,3 +1075,6 @@ telemetry.declined-broadcast: "&7[GuildPlugin] &f{player} &7declined anonymous t
 telemetry.already-accepted: "&aTelemetry is already enabled for this server."
 telemetry.already-declined: "&7Telemetry is already declined for this server."
 telemetry.reset: "&eTelemetry consent cleared. An operator will be prompted again on join."
+
+admin.update.fork-manual-hint: "&e[GuildPlugin] Non-official build detected — compare versions carefully; automatic update checks are skipped for forks."
+admin.update.fork-download-caution: "&c[GuildPlugin] Third-party build: official JARs may not match your fork. Back up before replacing."

@@ -1,5 +1,6 @@
 package com.guild.update;
 
+import com.guild.GuildPlugin;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.update.UpdateManager.VersionInfo;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -7,20 +8,16 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.logging.Logger;
 
 /**
- * Periodic update checker using dual-source detection (GitHub + Modrinth simultaneously).
- * <p>
- * Runs once on startup and every 24 hours thereafter via self-scheduling async tasks.
- * Delegates version fetching to {@link UpdateManager} which queries both sources
- * and returns the highest version found.
+ * 按配置对 GitHub + Modrinth 做版本检查；二改/非官方构建可跳过自动联网检查。
  */
 public class UpdateChecker {
-
-    private static final long CHECK_INTERVAL_TICKS = 20L * 60 * 60 * 24; // 24 hours
 
     private final JavaPlugin plugin;
     private final UpdateManager updateManager;
     private final Logger logger;
-    private boolean versionValidated = false;
+    private volatile UpdateCheckSettings settings = UpdateCheckSettings.defaults();
+    private boolean versionValidated;
+    private int scheduleGeneration;
 
     public UpdateChecker(JavaPlugin plugin, UpdateManager updateManager) {
         this.plugin = plugin;
@@ -28,38 +25,70 @@ public class UpdateChecker {
         this.logger = plugin.getLogger();
     }
 
+    public void reloadFromConfig() {
+        scheduleGeneration++;
+        start();
+    }
+
     /**
-     * Start periodic update checking. Runs first check immediately, then every 24 hours.
+     * 读取配置并启动（或跳过）自动检查。
      */
     public void start() {
-        CompatibleScheduler.runTaskAsync(plugin, this::doCheck);
-        CompatibleScheduler.runTaskLater(plugin, this::scheduleNext, CHECK_INTERVAL_TICKS);
+        settings = loadSettings();
+        if (!settings.isEnabled()) {
+            logger.info("[UpdateChecker] Automatic update checks are disabled (update-check.enabled: false).");
+            return;
+        }
+
+        String localVersion = plugin.getDescription().getVersion();
+        if (!versionValidated) {
+            versionValidated = true;
+            updateManager.validateLocalVersion(localVersion);
+        }
+
+        if (!shouldRunAutomaticRemoteCheck(localVersion)) {
+            logger.info("[UpdateChecker] Skipping automatic remote update check for non-official build \""
+                    + localVersion + "\" (update-check.skip-automatic-for-forks). "
+                    + "Use /guildadmin update to check manually.");
+            return;
+        }
+
+        if (settings.isCheckOnStartup()) {
+            CompatibleScheduler.runTaskAsync(plugin, () -> doRemoteCheck(localVersion));
+        }
+
+        if (settings.isPeriodicEnabled()) {
+            scheduleNext(++scheduleGeneration);
+        }
     }
 
-    private void scheduleNext() {
-        CompatibleScheduler.runTaskAsync(plugin, () -> {
-            doCheck();
-            CompatibleScheduler.runTaskLater(plugin, this::scheduleNext, CHECK_INTERVAL_TICKS);
-        });
+    private void scheduleNext(int generation) {
+        long delay = settings.getIntervalTicks();
+        CompatibleScheduler.runTaskLater(plugin, () -> {
+            if (generation != scheduleGeneration || !plugin.isEnabled()) {
+                return;
+            }
+            UpdateCheckSettings current = settings;
+            if (!current.isEnabled() || !current.isPeriodicEnabled()) {
+                return;
+            }
+            String localVersion = plugin.getDescription().getVersion();
+            if (shouldRunAutomaticRemoteCheck(localVersion)) {
+                CompatibleScheduler.runTaskAsync(plugin, () -> doRemoteCheck(localVersion));
+            }
+            scheduleNext(generation);
+        }, delay);
     }
 
     /**
-     * Perform a single update check and log the result.
-     * On first run, validates the local version format and warns if it appears
-     * to be a third-party fork not officially maintained.
+     * 手动或周期任务触发的联网检查。
      */
-    public void doCheck() {
+    public void doRemoteCheck(String localVersion) {
+        if (localVersion == null) {
+            localVersion = plugin.getDescription().getVersion();
+        }
         try {
-            String localVersion = plugin.getDescription().getVersion();
-
-            // Validate local version format on first check
-            if (!versionValidated) {
-                versionValidated = true;
-                updateManager.validateLocalVersion(localVersion);
-            }
-
             VersionInfo latest = updateManager.checkLatestVersion();
-
             if (latest == null) {
                 logger.warning("[UpdateChecker] Failed to check for updates from any source.");
                 return;
@@ -75,9 +104,39 @@ public class UpdateChecker {
             } else {
                 logger.info("[UpdateChecker] You are running the latest version (v" + localVersion + ").");
             }
-
         } catch (Exception e) {
             logger.warning("[UpdateChecker] Update check failed: " + e.getMessage());
         }
+    }
+
+    /**
+     * 是否应对当前版本执行<strong>自动</strong>联网检查（手动 /guildadmin update 不受此限）。
+     */
+    public boolean shouldRunAutomaticRemoteCheck(String localVersion) {
+        if (!settings.isEnabled()) {
+            return false;
+        }
+        if (!settings.isSkipAutomaticForForks()) {
+            return true;
+        }
+        UpdateManager.PluginVersion parsed = UpdateManager.parseVersion(localVersion);
+        if (parsed == null) {
+            return false;
+        }
+        return parsed.official;
+    }
+
+    public boolean isNonOfficialLocalBuild() {
+        UpdateManager.PluginVersion parsed = UpdateManager.parseVersion(plugin.getDescription().getVersion());
+        return parsed == null || !parsed.official;
+    }
+
+    private UpdateCheckSettings loadSettings() {
+        if (plugin instanceof GuildPlugin guild) {
+            if (guild.getConfigManager() != null) {
+                return UpdateCheckSettings.from(guild.getConfigManager().getMainConfig());
+            }
+        }
+        return UpdateCheckSettings.from(plugin.getConfig());
     }
 }

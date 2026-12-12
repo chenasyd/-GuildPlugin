@@ -13,6 +13,9 @@ public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
     public void handle(GuildAdminCommandContext ctx, CommandSender sender, String[] args) {
         UpdateManager updateManager = ctx.plugin().getUpdateManager();
 
+        boolean nonOfficial = ctx.plugin().getUpdateChecker() != null
+                && ctx.plugin().getUpdateChecker().isNonOfficialLocalBuild();
+
         if (args.length >= 2 && "download".equalsIgnoreCase(args[1])) {
             if (!sender.hasPermission("guild.admin.update")) {
                 sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
@@ -20,6 +23,12 @@ public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
                 return;
             }
 
+            if (nonOfficial) {
+                sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
+                        "admin.update.fork-download-caution",
+                        "&c[GuildPlugin] You appear to be on a third-party build. Official releases may not match your "
+                                + "changes — back up and verify before replacing the JAR.")));
+            }
             sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
                     "admin.update.cleanup-notice", "&6[GuildPlugin] &eImportant: After downloading, please ensure ALL old "
                             + "GuildPlugin JARs are deleted from the plugins folder before restarting!")));
@@ -63,6 +72,12 @@ public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
             return;
         }
 
+        if (nonOfficial) {
+            sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
+                    "admin.update.fork-manual-hint",
+                    "&e[GuildPlugin] Non-official build detected — compare versions carefully; "
+                            + "automatic update checks are skipped for forks.")));
+        }
         sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
                 "admin.update.checking-dual", "&6[GuildPlugin] &eChecking for updates from GitHub & Modrinth...")));
         CompatibleScheduler.runTaskAsync(ctx.plugin(), () -> {

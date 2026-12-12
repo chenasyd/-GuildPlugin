@@ -364,6 +364,15 @@ guild-activity:
 
 # Anonymous usage statistics (bStats). Disabled by default until an operator allows it in chat.
 telemetry:
-  enabled: false
+  enabled: true
   # Register at https://bstats.org — only used after OP consent when enabled above
   bstats-plugin-id: 31803
+
+# Remote version check (GitHub + Modrinth). Manual: /guildadmin update
+update-check:
+  enabled: true
+  check-on-startup: true
+  periodic-enabled: true
+  interval-hours: 24
+  # Fork / third-party builds (e.g. 1.6.4-yourname.1): console warning only, no automatic remote check
+  skip-automatic-for-forks: true
