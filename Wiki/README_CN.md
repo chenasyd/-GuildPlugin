@@ -51,7 +51,7 @@
 支持外部模块开发，完整的 API 覆盖（6 个示例模块）。运行时热加载/卸载/重载模块。模块卸载时自动清理监听器、定时任务、命令、GUI 和占位符注册。Folia 兼容性守卫（`folia-compatible` 声明）和 ClassLoader 泄漏检测。
 
 ### 多世界与公会战
-虚空世界 CRUD、选区导出自研 `.gws` 预设、锚点 A/B/观众。固定地图公会战：发起→报名→进场倒计时→积分/限时/存活胜负→战后销毁实例。详见 [GuildWorld](./GuildWorld.md)、[GuildWar](./GuildWar.md)。跨服战场仅为 **P3 代理骨架**，**未接线生产开战**（见 [CrossServer-War](./CrossServer-War.md)）。
+虚空世界 CRUD、选区导出自研 `.gws` 预设、锚点 A/B/观众。固定地图公会战：发起→报名→进场倒计时→积分/限时/存活胜负→战后销毁实例。详见 [GuildWorld](./GuildWorld.md)、[GuildWar](./GuildWar.md)。跨服战场仅为 **跨服代理协议骨架**，**未接线生产开战**（见 [CrossServer-War](./CrossServer-War.md)）。
 
 ### 模块 GUI 增强
 模块 GUI 支持图片模式（ImagoCore 绑定）、基岩版表单（Cumulus 表单提供者）以及服务器管理员通过 `gui-config.yml` 自定义物品/文本/标志。

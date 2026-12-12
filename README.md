@@ -20,7 +20,7 @@ A feature-complete Minecraft guild/faction system with economy, relations, level
 - **Level System** — guild growth with increasing max member caps
 - **Full GUI** — intuitive graphical interface for all operations
 - **Multi-language** — **26** bundled languages (中文, English, Polski, Português (Brasil), Deutsch, Français, Español, 日本語, 한국어, and more)
-- **Worlds & Guild War** — void arenas, `.gws` presets, fixed-map team PVP (`/guildworld`, `/guildwar`); cross-server war is a **P3 proxy skeleton only** (not production-wired — see [CrossServer-War](./Wiki/CrossServer-War.md))
+- **Worlds & Guild War** — void arenas, `.gws` presets, fixed-map team PVP (`/guildworld`, `/guildwar`); cross-server war is a **proxy protocol skeleton only** (not production-wired — see [CrossServer-War](./Wiki/CrossServer-War.md))
 - **Async Database** — HikariCP connection pool, MySQL/SQLite support
 - **Modular SDK** — external module development with full API coverage (6 example modules)
 - **CustomGUI System** — modules register/open/unregister custom GUIs (**`moduleId` required** for hot-unload cleanup)

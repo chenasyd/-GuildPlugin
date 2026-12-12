@@ -50,7 +50,7 @@ Detection:
 
 ## Cross-server (Bungee / Waterfall)
 
-The `guild-bungee` module provides messaging scaffolding; cross-server war is a **P3 proxy skeleton** only — see [CrossServer-War](./CrossServer-War.md).
+The `guild-bungee` module provides messaging scaffolding; cross-server war is a **proxy protocol skeleton** only — see [CrossServer-War](./CrossServer-War.md).
 
 ## CI quality gates
 

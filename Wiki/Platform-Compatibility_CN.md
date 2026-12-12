@@ -50,7 +50,7 @@ GuildPlugin **编译与运行时以 Spigot API（Bukkit）为基准**，可在�
 
 ## 跨服（Bungee / Waterfall）
 
-`guild-bungee` 模块提供跨服通信骨架；跨服公会战等为 **P3 代理骨架**，生产开战流程见 [CrossServer-War](./CrossServer-War.md)。
+`guild-bungee` 模块提供跨服通信骨架；跨服公会战等为 **跨服代理协议骨架**，生产开战流程见 [CrossServer-War](./CrossServer-War.md)。
 
 ## CI 质量门禁
 

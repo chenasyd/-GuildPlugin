@@ -4,6 +4,8 @@
 
 GuildPlugin is a Minecraft guild system plugin providing complete guild management, modular extensions, and rich API support.
 
+Documentation uses product-facing names only (no internal priority labels such as P0/P1/P2/P3 in user-facing wiki or README).
+
 **Privacy & updates (`config.yml`)**: Outbound features are **off by default** (`operator-capabilities.enabled: false`). Enable only after reading the console disclaimer. Then: bStats opt-in (`telemetry.enabled` + consent), `update-check.*`, `/guildadmin update`, `/guildmodule cloud` (manual download links only).
 
 ## Quick Start
@@ -22,7 +24,7 @@ GuildPlugin is a Minecraft guild system plugin providing complete guild manageme
 - [Builtin vs Example Modules](./Builtin-vs-Example-Modules.md) ([EN](./Builtin-vs-Example-Modules_EN.md))
 - [Database backup & maintenance](./Database-Backup.md) ([EN](./Database-Backup_EN.md))
 - [World / War API](./API-World-War.md) ([EN](./API-World-War_EN.md))
-- [Cross-Server Guild War protocol (P3 skeleton — **not production-wired**)](./CrossServer-War.md)
+- [Cross-Server Guild War protocol (skeleton — **not production-wired**)](./CrossServer-War.md)
 
 ## Developer Documentation
 

@@ -1,4 +1,4 @@
-# Cross-Server Guild War (P3 Skeleton)
+# Cross-Server Guild War (Protocol Skeleton)
 
 > Protocol draft + Bungee orchestrator skeleton. Full lobby↔battle wiring is not production-complete yet.
 

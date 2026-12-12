@@ -53,7 +53,7 @@ All guild operations feature a graphical interface. Slot-based button detection 
 External module development with full API coverage (6 example modules). Hot load/unload/reload of modules at runtime. Automatic cleanup of listeners, tasks, commands, GUIs, and placeholder registrations on module unload. Folia compatibility guard (`folia-compatible` declaration) and ClassLoader leak detection.
 
 ### Worlds & Guild War
-Void-world CRUD, wand selection, self-made `.gws` presets with A/B/spectator anchors. Fixed-map guild war: challenge → signup → arena countdown → score/timed/survive → destroy instance. See [GuildWorld](./GuildWorld_EN.md), [GuildWar](./GuildWar_EN.md). Cross-server war is a **P3 proxy skeleton only** (not production-wired — see [CrossServer-War](./CrossServer-War.md)).
+Void-world CRUD, wand selection, self-made `.gws` presets with A/B/spectator anchors. Fixed-map guild war: challenge → signup → arena countdown → score/timed/survive → destroy instance. See [GuildWorld](./GuildWorld_EN.md), [GuildWar](./GuildWar_EN.md). Cross-server war is a **proxy protocol skeleton only** (not production-wired — see [CrossServer-War](./CrossServer-War.md)).
 
 ### Module GUI Enhancement
 Module GUIs support image mode (ImagoCore binding), Bedrock Edition forms (Cumulus form provider), and server admin customization of items/text/flags via `gui-config.yml`.

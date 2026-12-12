@@ -24,7 +24,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
- * GuildService P0 授权路径单测（Mockito spy，不触库）。
+ * GuildService 授权路径单测（Mockito spy，不触库）。
  */
 class GuildServiceAuthorizationTest {
 

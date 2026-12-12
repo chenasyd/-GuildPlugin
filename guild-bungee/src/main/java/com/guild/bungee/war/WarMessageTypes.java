@@ -1,7 +1,7 @@
 package com.guild.bungee.war;
 
 /**
- * Cross-server guild-war message type constants (protocol skeleton for P3).
+ * Cross-server guild-war message type constants (Bungee protocol skeleton).
  *
  * <p>All types use the {@code war.} prefix and travel on channel {@code guild:main}.
  */
