@@ -432,7 +432,7 @@ admin.help.relation: "&e/guildadmin relation <操作> &8- 管理公會關係"
 admin.help.reload: "&e/guildadmin reload &8- 重新載入配置"
 admin.help.help: "&e/guildadmin help &8- 顯示幫助資訊"
 admin.help.update: "&e/guildadmin update &8- 檢查插件更新"
-admin.help.update-download: "&e/guildadmin update download &8- 下載並安裝更新"
+admin.help.update-download: "&e/guildadmin update download &8- 顯示手動下載連結（不會自動下載）"
 admin.update.checking: "&6[GuildPlugin] &e正在檢查最新版本..."
 admin.update.fetch-failed: "&c[GuildPlugin] 取得版本資訊失敗。"
 admin.update.already-latest: "&a[GuildPlugin] 你已執行最新版本 (v{version})。"
@@ -445,7 +445,12 @@ admin.update.current: "&e目前: &fv{version}"
 admin.update.latest: "&e最新: &f&av{version}"
 admin.update.latest-up-to-date: "&e最新: &f&8v{version}"
 admin.update.changelog-title: "&e更新內容:"
-admin.update.usage-download: "&e使用: &f/guildadmin update download &8下載更新"
+admin.update.manual-download-policy: "&6[GuildPlugin] &e已停用自動下載。請透過下方連結手動下載 JAR："
+admin.update.link-github: "&eGitHub Releases：&f{0}"
+admin.update.link-modrinth: "&eModrinth：&f{0}"
+admin.update.link-direct: "&e建議構建（{0} v{1}）：&f{2}"
+admin.update.manual-steps: "&7從 &fplugins/&7 移除所有舊 GuildPlugin JAR，放入新檔後重啟伺服器。"
+admin.update.download-command-deprecated: "&7&o/guildadmin update download &7已不再下載檔案，僅顯示手動連結。"
 admin.update.up-to-date: "&a你已執行最新版本。"
 admin.update.footer: "&6===================================="
 admin.info.usage: "&c用法: /guildadmin info <公會名稱>"
@@ -664,6 +669,11 @@ cloud.download-complete: "&a已下載 {0}。使用 &e/guildmodule load {0} &a載
 cloud.download-renamed: "&a已重新命名為 &e{0} &a（因 &e{1} &a正在使用）。"
 cloud.download-tip: "&6提示: &8先卸載舊模組再替換檔案: &e/guildmodule unload <id> &8-> 替換jar -> &e/guildmodule load {0}"
 cloud.download-failed: "&c下載失敗: {0}"
+
+cloud.manual-download-policy: "&6[GuildPlugin] &e已停用模組自動下載。請使用下方連結："
+cloud.link-repo: "&e模組發布頁：&f{0}"
+cloud.link-module: "&e&l{0} &7（{1}，sdk {2}）：&f{3}"
+cloud.manual-steps: "&7將 JAR 存到 &fplugins/GuildPlugin/modules/&7，再執行 &e/guildmodule load <file.jar>"
 
 # ============ 基岩版表单测试指令 ============
 bedrock-test.bedrock-only: "&c此指令僅限基岩版玩家使用。你是 Java 版玩家。"
@@ -1070,8 +1080,16 @@ telemetry.declined-broadcast: &7[GuildPlugin] &f{player} &7已拒絕匿名遙測
 telemetry.already-accepted: &a本伺服器已開啟遙測。
 telemetry.already-declined: &7本伺服器已拒絕遙測。
 telemetry.reset: &e已清除遙測同意記錄，OP 再次進服時會重新詢問。
-admin.update.fork-manual-hint: &e[GuildPlugin] 偵測到非官方/二改版本，請謹慎比對版本；二改構建不會自動連網檢查更新。
-admin.update.fork-download-caution: &c[GuildPlugin] 目前為二改/非官方構建，官方 JAR 可能不相容你的修改，替換前請備份。
+
+# ============ Operator capabilities (outbound integrations gate) ============
+operator-capabilities.command-blocked: "&c此指令會使用外部整合。請在 config.yml 將 &foperator-capabilities.enabled &c設為 &atrue&c，並在重載後閱讀控制台責任聲明。"
+operator-capabilities.console-line-1: "&6[GuildPlugin] operator-capabilities.enabled 為 TRUE。"
+operator-capabilities.console-line-2: "&e允許：遠端版本檢查、/guildadmin update、/guildmodule cloud、遙測提示（另需 telemetry.enabled）。"
+operator-capabilities.console-line-3: "&e你（服主）須在法律要求範圍內告知玩家，並遵守 GitHub / Modrinth / bStats 等第三方條款。"
+operator-capabilities.console-line-4: "&e因本服啟用對外整合而產生的合規與資料責任由服主承擔，插件作者不對你的使用方式負責。"
+operator-capabilities.console-line-5: "&7將 operator-capabilities.enabled 設為 false 可再次關閉上述整合。"
+admin.update.fork-manual-hint: "&e[GuildPlugin] 偵測到非官方/二改版本，請謹慎比對版本；二改構建不會自動連網檢查更新。"
+admin.update.fork-download-caution: "&c[GuildPlugin] 目前為二改/非官方構建，官方 JAR 可能不相容你的修改，替換前請備份。"
 # --- auto-filled from en.yml ---
 economy.currency-name: "金幣"
 currency.notify.gain: "&6[貨幣] &a+{0} {1}"

@@ -432,7 +432,7 @@ admin.help.relation: "&e/guildadmin relation <\u0e01\u0e32\u0e23\u0e14\u0e33\u0e
 admin.help.reload: "&e/guildadmin reload &7- \u0e42\u0e2b\u0e25\u0e14\u0e04\u0e48\u0e32\u0e01\u0e33\u0e2b\u0e19\u0e14\u0e43\u0e2b\u0e21\u0e48"
 admin.help.help: "&e/guildadmin help &7- \u0e41\u0e2a\u0e14\u0e07\u0e02\u0e49\u0e2d\u0e04\u0e27\u0e32\u0e21\u0e0a\u0e48\u0e27\u0e22\u0e40\u0e2b\u0e25\u0e37\u0e2d"
 admin.help.update: "&e/guildadmin update &7- \u0e15\u0e23\u0e27\u0e08\u0e2a\u0e2d\u0e1a\u0e01\u0e32\u0e23\u0e2d\u0e31\u0e1e\u0e40\u0e14\u0e15\u0e41\u0e1e\u0e25\u0e31\u0e01\u0e2d\u0e34\u0e19"
-admin.help.update-download: "&e/guildadmin update download &7- \u0e14\u0e32\u0e27\u0e19\u0e4c\u0e42\u0e2b\u0e25\u0e14\u0e41\u0e25\u0e30\u0e15\u0e34\u0e14\u0e15\u0e31\u0e49\u0e07\u0e01\u0e32\u0e23\u0e2d\u0e31\u0e1e\u0e40\u0e14\u0e15"
+admin.help.update-download: "&e/guildadmin update download &7- Show manual download links (no auto-download)"
 admin.update.checking: "&6[GuildPlugin] &e\u0e01\u0e33\u0e25\u0e31\u0e07\u0e15\u0e23\u0e27\u0e08\u0e2a\u0e2d\u0e1a\u0e40\u0e27\u0e2d\u0e23\u0e4c\u0e0a\u0e31\u0e19\u0e25\u0e48\u0e32\u0e2a\u0e38\u0e14..."
 admin.update.fetch-failed: "&c[GuildPlugin] \u0e44\u0e21\u0e48\u0e2a\u0e32\u0e21\u0e32\u0e23\u0e16\u0e23\u0e31\u0e1a\u0e02\u0e49\u0e2d\u0e21\u0e39\u0e25\u0e40\u0e27\u0e2d\u0e23\u0e4c\u0e0a\u0e31\u0e19"
 admin.update.already-latest: "&a[GuildPlugin] \u0e04\u0e38\u0e13\u0e01\u0e33\u0e25\u0e31\u0e07\u0e43\u0e0a\u0e49\u0e40\u0e27\u0e2d\u0e23\u0e4c\u0e0a\u0e31\u0e19\u0e25\u0e48\u0e32\u0e2a\u0e38\u0e14 (v{version})"
@@ -445,7 +445,12 @@ admin.update.current: "&e\u0e1b\u0e31\u0e08\u0e08\u0e38\u0e1a\u0e31\u0e19: &fv{v
 admin.update.latest: "&e\u0e25\u0e48\u0e32\u0e2a\u0e38\u0e14: &f&av{version}"
 admin.update.latest-up-to-date: "&e\u0e25\u0e48\u0e32\u0e2a\u0e38\u0e14: &f&7v{version}"
 admin.update.changelog-title: "&e\u0e23\u0e32\u0e22\u0e01\u0e32\u0e23\u0e40\u0e1b\u0e25\u0e35\u0e48\u0e22\u0e19\u0e41\u0e1b\u0e25\u0e07:"
-admin.update.usage-download: "&e\u0e43\u0e0a\u0e49: &f/guildadmin update download &7\u0e40\u0e1e\u0e37\u0e48\u0e2d\u0e14\u0e32\u0e27\u0e19\u0e4c\u0e42\u0e2b\u0e25\u0e14\u0e01\u0e32\u0e23\u0e2d\u0e31\u0e1e\u0e40\u0e14\u0e15"
+admin.update.manual-download-policy: "&6[GuildPlugin] &eAutomatic download is disabled. Download the JAR manually from the links below:"
+admin.update.link-github: "&eGitHub Releases: &f{0}"
+admin.update.link-modrinth: "&eModrinth: &f{0}"
+admin.update.link-direct: "&eSuggested build ({0} v{1}): &f{2}"
+admin.update.manual-steps: "&7Remove all old GuildPlugin JARs from &fplugins/&7, place the new file, then restart the server."
+admin.update.download-command-deprecated: "&7&o/guildadmin update download &7no longer downloads files — showing manual links only."
 admin.update.up-to-date: "&a\u0e04\u0e38\u0e13\u0e01\u0e33\u0e25\u0e31\u0e07\u0e43\u0e0a\u0e49\u0e40\u0e27\u0e2d\u0e23\u0e4c\u0e0a\u0e31\u0e19\u0e25\u0e48\u0e32\u0e2a\u0e38\u0e14"
 admin.update.footer: "&6===================================="
 admin.info.usage: "&c\u0e43\u0e0a\u0e49: /guildadmin info <\u0e0a\u0e37\u0e48\u0e2d\u0e01\u0e34\u0e25\u0e14\u0e4c>"
@@ -664,6 +669,11 @@ cloud.download-complete: "&a\u0e14\u0e32\u0e27\u0e19\u0e4c\u0e42\u0e2b\u0e25\u0e
 cloud.download-renamed: "&a\u0e40\u0e1b\u0e25\u0e35\u0e48\u0e22\u0e19\u0e0a\u0e37\u0e48\u0e2d\u0e40\u0e1b\u0e47\u0e19 &e{0} &a(\u0e40\u0e19\u0e37\u0e48\u0e2d\u0e07\u0e08\u0e32\u0e01 &e{1} &a\u0e01\u0e33\u0e25\u0e31\u0e07\u0e43\u0e0a\u0e49\u0e07\u0e32\u0e19)"
 cloud.download-tip: "&6\u0e04\u0e33\u0e41\u0e19\u0e30\u0e19\u0e33: &7\u0e22\u0e01\u0e40\u0e25\u0e34\u0e01\u0e42\u0e2b\u0e25\u0e14\u0e42\u0e21\u0e14\u0e39\u0e25\u0e40\u0e01\u0e48\u0e32\u0e01\u0e48\u0e2d\u0e19\u0e41\u0e25\u0e49\u0e27\u0e40\u0e1b\u0e25\u0e35\u0e48\u0e22\u0e19\u0e44\u0e1f\u0e25\u0e4c: &e/guildmodule unload <id> &7-> \u0e41\u0e17\u0e19\u0e17\u0e35\u0e48 jar -> &e/guildmodule load {0}"
 cloud.download-failed: "&c\u0e14\u0e32\u0e27\u0e19\u0e4c\u0e42\u0e2b\u0e25\u0e14\u0e44\u0e21\u0e48\u0e2a\u0e33\u0e40\u0e23\u0e47\u0e08: {0}"
+
+cloud.manual-download-policy: "&6[GuildPlugin] &eAutomatic module download is disabled. Use the links below:"
+cloud.link-repo: "&eModule releases: &f{0}"
+cloud.link-module: "&e&l{0} &7({1}, sdk {2}): &f{3}"
+cloud.manual-steps: "&7Save the JAR under &fplugins/GuildPlugin/modules/&7, then &e/guildmodule load <file.jar>"
 
 # ============ 基岩版表单测试指令 ============
 bedrock-test.bedrock-only: "&c\u0e04\u0e33\u0e2a\u0e31\u0e48\u0e07\u0e19\u0e35\u0e49\u0e2a\u0e33\u0e2b\u0e23\u0e31\u0e1c\u0e39\u0e49\u0e40\u0e25\u0e48\u0e19 Bedrock \u0e40\u0e17\u0e48\u0e32\u0e19\u0e31\u0e49\u0e19 \u0e04\u0e38\u0e13\u0e40\u0e1b\u0e47\u0e19\u0e1c\u0e39\u0e49\u0e40\u0e25\u0e48\u0e19 Java"
@@ -1070,6 +1080,14 @@ telemetry.declined-broadcast: "&7[GuildPlugin] &f{player} &7declined anonymous t
 telemetry.already-accepted: "&aTelemetry is already enabled for this server."
 telemetry.already-declined: "&7Telemetry is already declined for this server."
 telemetry.reset: "&eTelemetry consent cleared. An operator will be prompted again on join."
+
+# ============ Operator capabilities (outbound integrations gate) ============
+operator-capabilities.command-blocked: "&cThis command uses external integrations. Set &foperator-capabilities.enabled: true &cin config.yml and read the console responsibility disclaimer on reload."
+operator-capabilities.console-line-1: "&6[GuildPlugin] operator-capabilities.enabled is TRUE."
+operator-capabilities.console-line-2: "&eAllows: remote version checks, /guildadmin update, /guildmodule cloud, telemetry prompt (if telemetry.enabled)."
+operator-capabilities.console-line-3: "&eYou (server owner) must inform players where required, comply with applicable law, and respect GitHub/Modrinth/bStats terms."
+operator-capabilities.console-line-4: "&ePlugin authors are not liable for how outbound features are used on this server."
+operator-capabilities.console-line-5: "&7Set operator-capabilities.enabled: false to disable these integrations again."
 admin.update.fork-manual-hint: "&e[GuildPlugin] Non-official build detected — compare versions carefully; automatic update checks are skipped for forks."
 admin.update.fork-download-caution: "&c[GuildPlugin] Third-party build: official JARs may not match your fork. Back up before replacing."
 # --- auto-filled from en.yml ---
