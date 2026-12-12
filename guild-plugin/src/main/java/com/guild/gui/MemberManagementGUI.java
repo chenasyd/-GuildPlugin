@@ -51,7 +51,7 @@ public class MemberManagementGUI extends AbstractPagedListGUI<GuildMember> {
             setEntries(members == null ? List.of() : members);
             CompatibleScheduler.runTask(plugin, viewer, () -> {
                 if (viewer.isOnline()) {
-                    plugin.getGuiManager().refreshGUI(viewer);
+                    plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
                 }
             });
         });

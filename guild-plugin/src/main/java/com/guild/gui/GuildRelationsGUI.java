@@ -44,7 +44,7 @@ public class GuildRelationsGUI extends AbstractPagedListGUI<GuildRelation> {
             setEntries(relationsList == null ? List.of() : relationsList);
             CompatibleScheduler.runTask(plugin, viewer, () -> {
                 if (viewer.isOnline()) {
-                    plugin.getGuiManager().refreshGUI(viewer);
+                    plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
                 }
             });
         });

@@ -289,7 +289,7 @@ public class GuildLogsGUI extends AbstractPagedListGUI<GuildLog> {
 
     private void refreshViewerIfOnline() {
         if (viewer.isOnline()) {
-            plugin.getGuiManager().refreshGUI(viewer);
+            plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
         }
     }
 

@@ -3,6 +3,7 @@ package com.guild.core.geyser;
 import com.guild.GuildPlugin;
 import com.guild.comm.api.BungeeClientAPI;
 import com.guild.core.utils.CompatibleScheduler;
+import com.guild.core.utils.ScheduledTaskHandle;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -52,6 +53,18 @@ public final class BedrockFormSender {
     private static final ConcurrentHashMap<String, UUID> pendingFormOwners = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Integer, String> floodgateFormKeys = new ConcurrentHashMap<>();
     private static final AtomicInteger floodgateIdSequence = new AtomicInteger(1);
+    /** 短时间内的重复 sendForm 合并为一次下发，避免客户端叠多张表单。 */
+    private static final ConcurrentHashMap<UUID, CoalescedLocalSend> coalescedLocalSends = new ConcurrentHashMap<>();
+
+    private static final class CoalescedLocalSend {
+        private final Object lock = new Object();
+        private ScheduledTaskHandle task;
+        private String formId;
+        private String json;
+        private int typeOrdinal;
+        private CountDownLatch resultLatch;
+        private AtomicBoolean resultOk;
+    }
 
     /** 实体线程上延迟发送完成后回调（由 GUIManager 注册）。 */
     public interface DeferredSendListener {
@@ -311,35 +324,32 @@ public final class BedrockFormSender {
      */
     private static boolean scheduleDelayedDispatch(GuildPlugin plugin, Player online, UUID uuid,
                                                    String formId, String json, int typeOrdinal) {
-        AtomicBoolean ok = new AtomicBoolean(false);
+        CoalescedLocalSend slot = coalescedLocalSends.computeIfAbsent(uuid, ignored -> new CoalescedLocalSend());
         CountDownLatch latch = new CountDownLatch(1);
-        CompatibleScheduler.runTaskLater(plugin, online, () -> {
-            try {
-                ok.set(dispatchTransports(uuid, formId, json, typeOrdinal));
-            } finally {
-                latch.countDown();
+        AtomicBoolean ok = new AtomicBoolean(false);
+        synchronized (slot.lock) {
+            if (slot.formId != null && !slot.formId.equals(formId)) {
+                cleanupPending(slot.formId);
             }
-        }, LOCAL_SEND_DELAY_TICKS);
+            if (slot.resultLatch != null) {
+                if (slot.resultOk != null) {
+                    slot.resultOk.set(false);
+                }
+                slot.resultLatch.countDown();
+            }
+            slot.formId = formId;
+            slot.json = json;
+            slot.typeOrdinal = typeOrdinal;
+            slot.resultLatch = latch;
+            slot.resultOk = ok;
+            if (slot.task != null && !slot.task.isCancelled()) {
+                slot.task.cancel();
+            }
+            slot.task = CompatibleScheduler.runTaskLater(plugin, () -> flushCoalescedLocalSend(plugin, uuid, slot),
+                    LOCAL_SEND_DELAY_TICKS);
+        }
 
         if (CompatibleScheduler.isEntityThread(online)) {
-            CompatibleScheduler.runTaskAsync(plugin, () -> {
-                boolean success = false;
-                try {
-                    success = latch.await(8, TimeUnit.SECONDS) && ok.get();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                if (!success) {
-                    cleanupPending(formId);
-                }
-                DeferredSendListener listener = deferredSendListener;
-                if (listener != null) {
-                    boolean result = success;
-                    CompatibleScheduler.runTask(plugin, online, () -> listener.onDeferredSendResult(uuid, result));
-                } else if (!success && logger != null) {
-                    logger.warning("[BedrockForm] Deferred local send failed for " + uuid);
-                }
-            });
             return false;
         }
 
@@ -354,6 +364,53 @@ public final class BedrockFormSender {
             return false;
         }
         return ok.get();
+    }
+
+    private static void flushCoalescedLocalSend(GuildPlugin plugin, UUID uuid, CoalescedLocalSend slot) {
+        String sendId;
+        String sendJson;
+        int sendOrd;
+        CountDownLatch latch;
+        AtomicBoolean ok;
+        synchronized (slot.lock) {
+            sendId = slot.formId;
+            sendJson = slot.json;
+            sendOrd = slot.typeOrdinal;
+            latch = slot.resultLatch;
+            ok = slot.resultOk;
+            slot.formId = null;
+            slot.json = null;
+            slot.resultLatch = null;
+            slot.resultOk = null;
+            slot.task = null;
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (sendId == null) {
+            completeDeferredDispatch(plugin, online, uuid, latch, ok, false);
+            return;
+        }
+        boolean success = dispatchTransports(uuid, sendId, sendJson, sendOrd);
+        completeDeferredDispatch(plugin, online, uuid, latch, ok, success);
+    }
+
+    private static void completeDeferredDispatch(GuildPlugin plugin, Player online, UUID uuid,
+                                                 CountDownLatch latch, AtomicBoolean ok, boolean success) {
+        if (ok != null) {
+            ok.set(success);
+        }
+        if (latch != null) {
+            latch.countDown();
+        }
+        if (!success && online == null) {
+            return;
+        }
+        DeferredSendListener listener = deferredSendListener;
+        if (listener != null && online != null && online.isOnline() && plugin != null) {
+            CompatibleScheduler.runTask(plugin, online,
+                    () -> listener.onDeferredSendResult(uuid, success));
+        } else if (!success && logger != null) {
+            logger.warning("[BedrockForm] Deferred local send failed for " + uuid);
+        }
     }
 
     private static void cleanupPending(String formId) {
@@ -435,6 +492,14 @@ public final class BedrockFormSender {
     }
 
     public static void shutdown() {
+        for (CoalescedLocalSend slot : coalescedLocalSends.values()) {
+            synchronized (slot.lock) {
+                if (slot.task != null) {
+                    slot.task.cancel();
+                }
+            }
+        }
+        coalescedLocalSends.clear();
         pendingForms.clear();
         pendingFormOwners.clear();
         floodgateFormKeys.clear();

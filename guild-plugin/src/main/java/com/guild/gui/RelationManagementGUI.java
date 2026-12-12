@@ -232,7 +232,7 @@ public class RelationManagementGUI extends AbstractPagedListGUI<GuildRelation> {
             return;
         }
         isLoading = true;
-        plugin.getGuiManager().refreshGUI(viewer);
+        plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
 
         plugin.getGuildService().getAllGuildsAsync().thenCompose(guilds -> {
             List<CompletableFuture<List<GuildRelation>>> relationFutures = new ArrayList<>();

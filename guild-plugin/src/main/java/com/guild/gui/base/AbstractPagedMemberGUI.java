@@ -89,7 +89,7 @@ public abstract class AbstractPagedMemberGUI extends AbstractPagedListGUI<GuildM
             if (refreshGuiAfterLoad()) {
                 CompatibleScheduler.runTask(plugin, viewer, () -> {
                     if (viewer.isOnline()) {
-                        plugin.getGuiManager().refreshGUI(viewer);
+                        plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
                     }
                 });
             }

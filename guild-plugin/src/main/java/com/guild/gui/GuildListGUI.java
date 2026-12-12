@@ -56,7 +56,7 @@ public class GuildListGUI extends AbstractPagedListGUI<Guild> {
             }
             CompatibleScheduler.runTask(plugin, viewer, () -> {
                 if (viewer.isOnline()) {
-                    plugin.getGuiManager().refreshGUI(viewer);
+                    plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
                 }
             });
         });

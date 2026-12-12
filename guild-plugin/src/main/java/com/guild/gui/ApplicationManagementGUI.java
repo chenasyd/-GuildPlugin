@@ -50,7 +50,7 @@ public class ApplicationManagementGUI extends AbstractPagedListGUI<GuildApplicat
             setEntries(applications == null ? List.of() : applications);
             CompatibleScheduler.runTask(plugin, viewer, () -> {
                 if (viewer.isOnline()) {
-                    plugin.getGuiManager().refreshGUI(viewer);
+                    plugin.getGuiManager().refreshGuiAfterAsyncLoad(viewer);
                 }
             });
         });

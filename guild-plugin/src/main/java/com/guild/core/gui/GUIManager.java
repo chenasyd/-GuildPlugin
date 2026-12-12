@@ -332,6 +332,19 @@ public class GUIManager implements Listener {
         }
     }
 
+    /**
+     * 异步加载列表数据后的刷新：基岩 Cumulus 会话不重开界面（避免连发多张表单）。
+     */
+    public void refreshGuiAfterAsyncLoad(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (sessions.isBedrockFormSession(player)) {
+            return;
+        }
+        refreshGUI(player);
+    }
+
     public void refreshGUI(Player player) {
         if (!CompatibleScheduler.isEntityThread(player)) {
             CompatibleScheduler.runTask(plugin, player, () -> refreshGUI(player));
@@ -340,13 +353,24 @@ public class GUIManager implements Listener {
 
         try {
             GUI gui = sessions.get(player);
-            if (gui != null) {
-                closeGUI(player);
-                openGUI(player, gui);
-
-                if (isDebugEnabled()) {
-                    logger.info("Player " + player.getName() + "'s GUI refreshed: " + gui.getClass().getSimpleName());
+            if (gui == null) {
+                return;
+            }
+            if (sessions.isBedrockFormSession(player)) {
+                if (gui.openBedrockForm(player)) {
+                    if (isDebugEnabled()) {
+                        logger.info("Player " + player.getName() + "'s Bedrock form refreshed: "
+                                + gui.getClass().getSimpleName());
+                    }
                 }
+                return;
+            }
+
+            closeGUI(player);
+            openGUI(player, gui);
+
+            if (isDebugEnabled()) {
+                logger.info("Player " + player.getName() + "'s GUI refreshed: " + gui.getClass().getSimpleName());
             }
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error refreshing GUI", e);
