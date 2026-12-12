@@ -2,11 +2,10 @@ package com.guild.commands.handler.admin;
 
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
+import com.guild.update.ManualDownloadMessages;
 import com.guild.update.UpdateManager;
 import com.guild.update.UpdateManager.VersionInfo;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
-
 public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
 
     @Override
@@ -22,52 +21,17 @@ public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
                         "general.no-permission", "&cYou do not have permission!")));
                 return;
             }
-
             if (nonOfficial) {
                 sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
                         "admin.update.fork-download-caution",
-                        "&c[GuildPlugin] You appear to be on a third-party build. Official releases may not match your "
-                                + "changes — back up and verify before replacing the JAR.")));
+                        "&c[GuildPlugin] Third-party build: official JARs may not match your fork. Back up before replacing.")));
             }
             sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
-                    "admin.update.cleanup-notice", "&6[GuildPlugin] &eImportant: After downloading, please ensure ALL old "
-                            + "GuildPlugin JARs are deleted from the plugins folder before restarting!")));
-            sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
-                    "admin.update.checking", "&6[GuildPlugin] &eChecking for latest version...")));
+                    "admin.update.download-command-deprecated",
+                    "&7&o/guildadmin update download &7no longer downloads files — showing manual links only.")));
             CompatibleScheduler.runTaskAsync(ctx.plugin(), () -> {
                 VersionInfo info = updateManager.checkLatestVersion();
-                if (info == null) {
-                    ctx.sendMessage(sender, ColorUtils.colorize(ctx.languageManager().getCoreMessage(
-                            "admin.update.fetch-failed", "&c[GuildPlugin] Failed to fetch version info.")));
-                    return;
-                }
-
-                String localVersion = ctx.plugin().getDescription().getVersion();
-                int cmp = UpdateManager.compareVersions(localVersion, info.version);
-                if (cmp >= 0) {
-                    ctx.sendMessage(sender, ColorUtils.colorize(ctx.languageManager().getCoreMessage(
-                                    "admin.update.already-latest", "&a[GuildPlugin] You are already running the latest version (v{version}).")
-                            .replace("{version}", localVersion)));
-                    return;
-                }
-
-                updateManager.downloadUpdate(info, sender);
-
-                ctx.sendMessage(sender, ColorUtils.colorize(ctx.languageManager().getCoreMessage(
-                        "admin.update.manual-cleanup-reminder",
-                        "&6[GuildPlugin] &eREMINDER: Check the plugins folder and delete ALL old "
-                                + "GuildPlugin JARs (including renamed ones) before restarting the server!")));
-
-                String broadcastMsg = ctx.languageManager().getCoreMessage(
-                                "admin.update.download-broadcast", "&6[GuildPlugin] &e{player} downloaded v{version}. "
-                                        + "Remove all old GuildPlugin JARs and restart to apply.")
-                        .replace("{player}", sender.getName())
-                        .replace("{version}", info.version);
-                for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
-                    if (p.hasPermission("guild.admin") && !p.equals(sender)) {
-                        CompatibleScheduler.runTask(ctx.plugin(), p, () -> p.sendMessage(ColorUtils.colorize(broadcastMsg)));
-                    }
-                }
+                ManualDownloadMessages.sendPluginManualDownload(ctx.languageManager(), sender, info);
             });
             return;
         }
@@ -119,8 +83,7 @@ public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
                         ctx.sendMessage(sender, ColorUtils.colorize("&7  " + line));
                     }
                 }
-                ctx.sendMessage(sender, ColorUtils.colorize(ctx.languageManager().getCoreMessage(
-                        "admin.update.usage-download", "&eUsage: &f/guildadmin update download &7to download the update")));
+                ManualDownloadMessages.sendPluginManualDownload(ctx.languageManager(), sender, info);
             } else {
                 ctx.sendMessage(sender, ColorUtils.colorize(ctx.languageManager().getCoreMessage(
                         "admin.update.up-to-date", "&aYou are running the latest version.")));

@@ -265,7 +265,7 @@ public class GuildModuleCommand implements CommandExecutor, TabCompleter {
 
     private void handleCloud(CommandSender sender, String[] args) {
         if (args.length >= 2 && "download".equalsIgnoreCase(args[1]) && args.length >= 3) {
-            cloudRepo.downloadModule(sender, args[2]);
+            cloudRepo.showModuleDownloadLinks(sender, args[2]);
         } else {
             cloudRepo.listModules(sender);
         }

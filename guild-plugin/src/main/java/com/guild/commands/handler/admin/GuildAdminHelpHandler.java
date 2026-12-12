@@ -21,7 +21,8 @@ public class GuildAdminHelpHandler implements GuildAdminSubCommandHandler {
         sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage("admin.help.relation", "&e/guildadmin relation <operation> &7- Manage guild relations")));
         sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage("admin.help.reload", "&e/guildadmin reload &7- Reload configuration")));
         sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage("admin.help.update", "&e/guildadmin update &7- Check for plugin updates")));
-        sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage("admin.help.update-download", "&e/guildadmin update download &7- Download and install update")));
+        sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage("admin.help.update-download",
+                "&e/guildadmin update download &7- Show manual download links (no auto-download)")));
         sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage("admin.help.help", "&e/guildadmin help &7- Show help info")));
     }
 }

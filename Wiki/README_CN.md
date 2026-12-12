@@ -121,7 +121,7 @@
 | `/guildadmin transfer <公会> <新会长>` | `guild.admin` | 转让会长 |
 | `/guildadmin economy <公会> <set\|add\|remove> <金额>` | `guild.admin` | 管理公会经济 |
 | `/guildadmin update` | `guild.admin` | 检查更新 |
-| `/guildadmin update download` | `guild.admin.update` | 下载并安装更新 |
+| `/guildadmin update download` | `guild.admin.update` | 显示手动下载链接（不会自动下载） |
 | `/guildadmin test <gui\|economy\|relation>` | `guild.admin` | 运行测试（GUI/经济/关系） |
 | `/guildadmin help` | `guild.admin` | 显示帮助信息 |
 
@@ -144,7 +144,7 @@
 | `/guildmodule reload <模块ID>` | `guild.admin.module` | 重载模块 |
 | `/guildmodule info <模块ID>` | `guild.admin.module` | 查看模块详情 |
 | `/guildmodule cloud` | `guild.admin.module` | 列出云端可用模块 |
-| `/guildmodule cloud download <模块ID>` | `guild.admin.module` | 从云端下载模块 |
+| `/guildmodule cloud download <模块ID>` | `guild.admin.module` | 显示模块下载链接（仅手动下载） |
 
 ### 世界管理 (`/guildworld`)
 

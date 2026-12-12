@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.guild.GuildPlugin;
-import com.guild.core.module.ModuleManager;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.core.utils.ColorUtils;
 import com.guild.update.UpdateManager;
@@ -18,14 +17,11 @@ import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 
 /**
  * 云端模块仓库管理器
@@ -43,9 +39,6 @@ public class CloudModuleRepository {
             "https://api.github.com/repos/chenasyd/GuildPlugin/releases";
     private static final String USER_AGENT = "GuildPlugin/CloudModuleRepository (chenasyd)";
     private static final int TIMEOUT = 10000;
-    /** 当目标文件已存在时，用于生成随机后缀的字符池 */
-    private static final String RANDOM_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
-    private static final Random RANDOM = new Random();
     /** 最低兼容 API 版本 — 低于此版本的模块不建议下载使用 */
     private static final String MINIMUM_COMPATIBLE_API = "1.6.3";
 
@@ -195,83 +188,47 @@ public class CloudModuleRepository {
     }
 
     /**
-     * 异步下载指定云端模块（在所有仓库中搜索）
+     * 列出模块的手动下载链接（不会写入服务器磁盘）。
      */
-    public void downloadModule(CommandSender sender, String moduleName) {
+    public void showModuleDownloadLinks(CommandSender sender, String moduleName) {
         CompatibleScheduler.runTaskAsync(plugin, () -> {
-            try {
-                // 遍历所有仓库查找模块
-                ModuleInfo target = null;
-                for (RepositorySource source : sources) {
-                    List<ModuleInfo> modules = fetchModules(source);
-                    target = modules.stream()
-                            .filter(m -> m.name().equalsIgnoreCase(moduleName)
-                                    || m.fileName().equalsIgnoreCase(moduleName)
-                                    || (m.fileName().equalsIgnoreCase(moduleName + ".jar")))
-                            .findFirst().orElse(null);
-                    if (target != null) break;
+            ModuleInfo target = null;
+            for (RepositorySource source : sources) {
+                List<ModuleInfo> modules = fetchModules(source);
+                target = modules.stream()
+                        .filter(m -> m.name().equalsIgnoreCase(moduleName)
+                                || m.fileName().equalsIgnoreCase(moduleName)
+                                || m.fileName().equalsIgnoreCase(moduleName + ".jar"))
+                        .findFirst().orElse(null);
+                if (target != null) {
+                    break;
                 }
-
-                if (target == null) {
-                    replyLang(sender, "cloud.not-found",
-                            "&cModule '{0}' not found in any repository.", moduleName);
-                    return;
-                }
-
-                File modulesDir = plugin.getServiceContainer().get(ModuleManager.class)
-                        .getModulesDirectory();
-                File outFile = new File(modulesDir, target.fileName());
-
-                // If target file already exists (possibly loaded and locked by JVM),
-                // rename the download to avoid "file in use" conflict
-                boolean wasRenamed = false;
-                if (outFile.exists()) {
-                    String originalName = target.fileName();
-                    int dotIndex = originalName.lastIndexOf('.');
-                    String base = dotIndex > 0 ? originalName.substring(0, dotIndex) : originalName;
-                    String ext = dotIndex > 0 ? originalName.substring(dotIndex) : ".jar";
-                    String newName = base + "-" + generateRandomSuffix(5) + ext;
-                    outFile = new File(modulesDir, newName);
-                    wasRenamed = true;
-                }
-
-                String downloadingMsg = getLang(sender, "cloud.downloading",
-                        "&7[{0}] Downloading {1} ({2}, sdk: {3})...",
-                        target.sourceName(), outFile.getName(),
-                        formatSize(target.size()), target.sdkVersion());
-                replyRaw(sender, downloadingMsg);
-
-                // 下载
-                HttpURLConnection conn = (HttpURLConnection)
-                        new URL(target.downloadUrl()).openConnection();
-                conn.setRequestProperty("User-Agent", USER_AGENT);
-                conn.setConnectTimeout(TIMEOUT);
-                conn.setReadTimeout(60000); // 下载超时 60s
-
-                try (InputStream in = conn.getInputStream()) {
-                    Files.copy(in, outFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                } finally {
-                    conn.disconnect();
-                }
-
-                if (wasRenamed) {
-                    replyLang(sender, "cloud.download-renamed",
-                            "&aDownloaded as &e{0} &a(saved with new name because &e{1} &ais in use).",
-                            outFile.getName(), target.fileName());
-                    replyLang(sender, "cloud.download-tip",
-                            "&6Tip: &7Unload old module first, replace jar: &e/guildmodule unload <id> &7-> replace jar -> &e/guildmodule load {0}",
-                            outFile.getName());
-                } else {
-                    replyLang(sender, "cloud.download-complete",
-                            "&aDownloaded {0}. Use &e/guildmodule load {0} &ato load it.",
-                            outFile.getName());
-                }
-
-            } catch (Exception e) {
-                replyLang(sender, "cloud.download-failed",
-                        "&cDownload failed: {0}", e.getMessage());
             }
+
+            if (target == null) {
+                replyLang(sender, "cloud.not-found",
+                        "&cModule '{0}' not found in any repository.", moduleName);
+                return;
+            }
+
+            replyLang(sender, "cloud.manual-download-policy",
+                    "&6[GuildPlugin] &eAutomatic module download is disabled. Use the links below:");
+            replyLang(sender, "cloud.link-repo",
+                    "&eModule releases: &f{0}", com.guild.update.ManualDownloadUrls.GUILD_MODULE_GITHUB_RELEASES);
+            replyLang(sender, "cloud.link-module",
+                    "&e&l{0} &7({1}, sdk {2}): &f{3}",
+                    target.fileName(), formatSize(target.size()), target.sdkVersion(), target.downloadUrl());
+            replyLang(sender, "cloud.manual-steps",
+                    "&7Save the JAR under &fplugins/GuildPlugin/modules/&7, then &e/guildmodule load <file.jar>");
         });
+    }
+
+    /**
+     * @deprecated Automatic downloads removed — use {@link #showModuleDownloadLinks}.
+     */
+    @Deprecated
+    public void downloadModule(CommandSender sender, String moduleName) {
+        showModuleDownloadLinks(sender, moduleName);
     }
 
     // ==================== 内部方法 ====================
@@ -391,16 +348,5 @@ public class CloudModuleRepository {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
         return String.format("%.1f MB", bytes / (1024.0 * 1024));
-    }
-
-    /**
-     * 生成指定长度的随机小写字母+数字字符串，用于文件重命名后缀。
-     */
-    private static String generateRandomSuffix(int length) {
-        StringBuilder sb = new StringBuilder(length);
-        for (int i = 0; i < length; i++) {
-            sb.append(RANDOM_CHARS.charAt(RANDOM.nextInt(RANDOM_CHARS.length())));
-        }
-        return sb.toString();
     }
 }

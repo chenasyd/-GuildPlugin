@@ -153,7 +153,7 @@ Relation types: `neutral`, `ally`, `enemy`, `war`, `truce`
 | `/guildadmin transfer <guild> <player>` | `guild.admin` | Transfer leadership |
 | `/guildadmin economy <guild> <set\|add\|remove> <amount>` | `guild.admin` | Manage guild economy |
 | `/guildadmin update` | `guild.admin` | Check for updates |
-| `/guildadmin update download` | `guild.admin.update` | Download & install update |
+| `/guildadmin update download` | `guild.admin.update` | Show manual download links (no auto-download) |
 | `/guildadmin test <gui\|economy\|relation>` | `guild.admin` | Run admin tests |
 | `/guildadmin help` | `guild.admin` | Show help |
 
@@ -176,7 +176,7 @@ Relation types: `neutral`, `ally`, `enemy`, `war`, `truce`
 | `/guildmodule reload <moduleId>` | `guild.admin.module` | Reload a module |
 | `/guildmodule info <moduleId>` | `guild.admin.module` | Module details |
 | `/guildmodule cloud` | `guild.admin.module` | List cloud modules |
-| `/guildmodule cloud download <moduleId>` | `guild.admin.module` | Download from cloud |
+| `/guildmodule cloud download <moduleId>` | `guild.admin.module` | Show module download links (manual only) |
 
 ### All Permission Nodes
 
@@ -198,7 +198,7 @@ Relation types: `neutral`, `ally`, `enemy`, `war`, `truce`
 | `guild.transfer` | true | Transfer funds |
 | `guild.admin` | op | Admin privileges |
 | `guild.admin.module` | op | Module management |
-| `guild.admin.update` | op | Download & install updates |
+| `guild.admin.update` | op | Check updates & view manual download links |
 
 ## Version Naming Convention
 

@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Plugin update manager with dual-source version checking and automatic download.
+ * Plugin update manager with dual-source version checking (manual download only from commands).
  * <p>
  * Queries BOTH GitHub and Modrinth simultaneously and returns the highest version found.
  * Supports non-standard version formats including pre-release suffixes ({@code x.x.x-snapshot.N})
@@ -479,7 +479,9 @@ public class UpdateManager {
      * @param info   version info from checkLatestVersion()
      * @param sender command sender to receive progress messages, may be null
      * @return the downloaded file, or null on failure
+     * @deprecated Commands no longer invoke this; use {@link ManualDownloadMessages} instead.
      */
+    @Deprecated
     public File downloadUpdate(VersionInfo info, CommandSender sender) {
         File pluginsFolder = plugin.getDataFolder().getParentFile();
         String targetName = "GuildPlugin-" + info.version + ".jar";

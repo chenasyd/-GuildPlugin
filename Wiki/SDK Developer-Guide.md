@@ -998,7 +998,7 @@ Copy the JAR to `plugins/GuildPlugin/modules/`, then:
 /guildmodule unload your-module-id   # Unload
 /guildmodule info your-module-id     # Module details
 /guildmodule cloud                   # List cloud modules
-/guildmodule cloud download <id>     # Download from cloud
+/guildmodule cloud download <id>     # Show download links only (manual; no server-side download)
 ```
 
 ## Best Practices
