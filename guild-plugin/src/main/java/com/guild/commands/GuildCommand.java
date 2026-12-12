@@ -31,6 +31,7 @@ import com.guild.commands.handler.GuildMembersHandler;
 import com.guild.commands.handler.GuildPlaceholderHandler;
 import com.guild.commands.handler.GuildPromoteHandler;
 import com.guild.commands.handler.GuildRelationHandler;
+import com.guild.commands.handler.GuildTelemetryHandler;
 import com.guild.commands.handler.GuildTimeHandler;
 import com.guild.commands.handler.GuildWarehouseHandler;
 import com.guild.core.language.LanguageManager;
@@ -69,6 +70,7 @@ public class GuildCommand implements CommandExecutor, TabCompleter {
     private final GuildChatHandler chatHandler = new GuildChatHandler();
     private final GuildHelpHandler helpHandler = new GuildHelpHandler();
     private final GuildWarehouseHandler warehouseHandler = new GuildWarehouseHandler();
+    private final GuildTelemetryHandler telemetryHandler = new GuildTelemetryHandler();
 
     public GuildCommand(GuildPlugin plugin) {
         this.plugin = plugin;
@@ -167,6 +169,11 @@ public class GuildCommand implements CommandExecutor, TabCompleter {
             case "warehouse":
             case "wh":
                 warehouseHandler.handle(commandContext, player, args);
+                break;
+            case "telemetry":
+                if (args.length >= 2) {
+                    telemetryHandler.handle(commandContext, player, args);
+                }
                 break;
             default:
                 // 检查是否为模块注册的子命令

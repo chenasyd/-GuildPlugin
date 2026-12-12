@@ -361,3 +361,9 @@ guild-activity:
   tick-interval-seconds: 60
   # Minutes online in a day to count as one active day this week
   daily-active-minutes: 5
+
+# Anonymous usage statistics (bStats). Disabled by default until an operator allows it in chat.
+telemetry:
+  enabled: false
+  # Register at https://bstats.org — only used after OP consent when enabled above
+  bstats-plugin-id: 31803

@@ -34,6 +34,7 @@ import com.guild.core.utils.PluginFileLogger;
 import com.guild.core.utils.ServerUtils;
 import com.guild.core.utils.TestUtils;
 import com.guild.metrics.GuildMetrics;
+import com.guild.metrics.TelemetryService;
 import com.guild.update.UpdateChecker;
 import com.guild.update.UpdateManager;
 import com.guild.world.GuildWorldService;
@@ -85,7 +86,7 @@ public class GuildPlugin extends JavaPlugin {
     private com.guild.core.backup.DatabaseBackupService databaseBackupService;
     private com.guild.activity.ActivityBootstrap activityBootstrap;
     private volatile boolean modulesUnloaded = false;
-    private GuildMetrics guildMetrics;
+    private TelemetryService telemetryService;
     private UpdateManager updateManager;
     private UpdateChecker updateChecker;
     private PluginFileLogger fileLogger;
@@ -303,9 +304,8 @@ public class GuildPlugin extends JavaPlugin {
             // 模块扩展点就绪后注册内置 GuildInfoGUI 按钮
             activityBootstrap.registerInfoButton();
 
-            // 初始化 bStats 数据统计
-            int bstatsPluginId = 31803;
-            guildMetrics = new GuildMetrics(this, bstatsPluginId);
+            telemetryService = new TelemetryService(this, 31803);
+            telemetryService.start();
 
             // 启动版本检测（GitHub + Modrinth 双源，每日检查）
             updateManager = new UpdateManager(this);
@@ -596,8 +596,12 @@ public class GuildPlugin extends JavaPlugin {
         return moduleManager;
     }
 
+    public TelemetryService getTelemetryService() {
+        return telemetryService;
+    }
+
     public GuildMetrics getGuildMetrics() {
-        return guildMetrics;
+        return telemetryService != null ? telemetryService.getMetrics() : null;
     }
 
     public UpdateManager getUpdateManager() {
@@ -649,6 +653,9 @@ public class GuildPlugin extends JavaPlugin {
             guildPlayerDataCache.invalidateAll();
         }
         reloadLevelRequirements();
+        if (telemetryService != null) {
+            telemetryService.reloadFromConfig();
+        }
         com.guild.core.utils.PlaceholderUtils.reloadRoleConfigCache();
 
         if (guildChatManager != null) {
