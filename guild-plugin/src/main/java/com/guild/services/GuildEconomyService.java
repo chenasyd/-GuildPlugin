@@ -239,7 +239,8 @@ class GuildEconomyService extends GuildServiceSupport {
 
     private boolean insertEconomyRowFromGuild(Guild guild) {
         int level = Math.max(1, guild.getLevel());
-        int maxMembers = guild.getMaxMembers() > 0 ? guild.getMaxMembers() : getMaxMembersForLevel(level);
+        GuildLevelPolicy policy = ctx.plugin.getGuildLevelPolicy();
+        int maxMembers = guild.getMaxMembers() > 0 ? guild.getMaxMembers() : policy.capMembersForLevel(level);
         double balance = guild.getBalance();
         double maxExp = ctx.plugin.getRequirementForNextLevel(level);
         if (maxExp <= 0) {
@@ -257,6 +258,7 @@ class GuildEconomyService extends GuildServiceSupport {
         if (guild == null) {
             return;
         }
+        GuildLevelPolicy policy = ctx.plugin.getGuildLevelPolicy();
         int currentLevel = guild.getLevel();
         int newLevel = GuildLevelUpgradePlanner.resolveTargetLevel(
                 currentLevel,
@@ -268,7 +270,7 @@ class GuildEconomyService extends GuildServiceSupport {
         int effectiveMaxMembers = guild.getMaxMembers();
 
         if (newLevel > currentLevel) {
-            int cappedMaxMembers = Math.min(getMaxMembersForLevel(newLevel), getGlobalMaxMembers());
+            int cappedMaxMembers = policy.capMembersForLevel(newLevel);
             if (ctx.repos.guilds().updateLevelMaxMembersAndPeak(guildId, newLevel, cappedMaxMembers, nowString())) {
                 effectiveLevel = newLevel;
                 effectiveMaxMembers = cappedMaxMembers;
@@ -289,10 +291,11 @@ class GuildEconomyService extends GuildServiceSupport {
      * 管理员/API 设置等级：同步 max_members、peak_level 与 {@code guild_economy}。
      */
     private boolean applyGuildLevel(Guild guild, int requestedLevel, boolean notifyMembers) {
+        GuildLevelPolicy policy = ctx.plugin.getGuildLevelPolicy();
         int guildId = guild.getId();
-        int maxLevel = ctx.plugin.getMaxGuildLevel();
+        int maxLevel = policy.getMaxGuildLevel();
         int targetLevel = Math.max(1, Math.min(requestedLevel, maxLevel));
-        int cappedMaxMembers = Math.min(getMaxMembersForLevel(targetLevel), getGlobalMaxMembers());
+        int cappedMaxMembers = policy.capMembersForLevel(targetLevel);
         if (!ctx.repos.guilds().updateLevelMaxMembersAndPeak(guildId, targetLevel, cappedMaxMembers, nowString())) {
             return false;
         }
@@ -324,45 +327,17 @@ class GuildEconomyService extends GuildServiceSupport {
     }
 
     /**
-     * 获取指定等级的最大成员数
-     */
-    private int getMaxMembersForLevel(int level) {
-        switch (level) {
-            case 1: return 6;
-            case 2: return 12;
-            case 3: return 18;
-            case 4: return 25;
-            case 5: return 35;
-            case 6: return 45;
-            case 7: return 60;
-            case 8: return 75;
-            case 9: return 90;
-            case 10: return 100;
-            default: return 100;
-        }
-    }
-    
-    /**
-     * 获取全局最大成员数上限（从 config.yml 的 guild.max-members 读取）。
-     * 作为所有公会的绝对上限，即使等级系统允许更多成员也不能超过此值。
-     */
-    private int getGlobalMaxMembers() {
-        try {
-            return ctx.plugin.getConfigManager().getMainConfig().getInt("guild.max-members", 100);
-        } catch (Exception e) {
-            return 100;
-        }
-    }
-    
-    /**
-     * 获取公会的有效最大成员数。
-     * 取公会自身存储的 max_members（由等级决定）与全局配置上限的较小值。
-     * 对于已超限的存量公会，此方法仅影响新成员加入，不会踢出已有成员。
+     * 获取公会的有效最大成员数（见 {@link GuildLevelPolicy#getEffectiveMaxMembers(Guild)}）。
      */
     public int getEffectiveMaxMembers(Guild guild) {
-        int guildMax = guild.getMaxMembers();
-        int globalMax = getGlobalMaxMembers();
-        return Math.min(guildMax, globalMax);
+        if (guild == null) {
+            return 0;
+        }
+        GuildLevelPolicy policy = ctx.plugin != null ? ctx.plugin.getGuildLevelPolicy() : null;
+        if (policy == null) {
+            return guild.getMaxMembers();
+        }
+        return policy.getEffectiveMaxMembers(guild);
     }
     
     /**

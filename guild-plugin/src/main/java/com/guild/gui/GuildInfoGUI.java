@@ -141,7 +141,7 @@ public class GuildInfoGUI implements GUI {
                 sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.created-time", "Created")).append(": ").append(createdTime).append("\n");
                 sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.level", "Level")).append(": §e").append(guild.getLevel()).append("\n");
                 sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.members", "Members")).append(": §e").append(memberCount).append("/")
-                        .append(guild.getMaxMembers()).append("\n");
+                        .append(plugin.getGuildService().getEffectiveMaxMembers(guild)).append("\n");
                 sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.balance", "Balance")).append(": §a")
                         .append(plugin.getEconomyManager().format(guild.getBalance())).append("\n");
                 sb.append("§f").append(lang.getGuiColoredMessage(player, "gui.guild-info.next-level-requirement", "Next level requires")).append(": ").append(getNextLevelRequirement(guild.getLevel())).append("\n");
@@ -334,7 +334,7 @@ public class GuildInfoGUI implements GUI {
                     Material.EXPERIENCE_BOTTLE,
                     ColorUtils.colorize("&e" + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.stats-title", "Guild Stats")),
                     ColorUtils.colorize("&7" + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.level", "Level") + ": &e" + guild.getLevel()),
-                    ColorUtils.colorize("&7" + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.members", "Members") + ": &e" + memberCount + "/" + guild.getMaxMembers() + " " + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.people", "players")),
+                    ColorUtils.colorize("&7" + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.members", "Members") + ": &e" + memberCount + "/" + plugin.getGuildService().getEffectiveMaxMembers(guild) + " " + plugin.getLanguageManager().getGuiMessage(player, "gui.guild-info.people", "players")),
                     getProgressBar(guild.getLevel(), guild.getBalance(), 8)
                 );
                 inventory.setItem(19, updatedStats);

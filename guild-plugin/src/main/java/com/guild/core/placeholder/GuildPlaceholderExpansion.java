@@ -108,7 +108,7 @@ public class GuildPlaceholderExpansion extends PlaceholderExpansion {
                 }
                 case "maxmembers" -> {
                     Guild g = snap(player).guild;
-                    return g != null ? String.valueOf(g.getMaxMembers()) : "0";
+                    return g != null ? String.valueOf(guildService.getEffectiveMaxMembers(g)) : "0";
                 }
                 case "level" -> {
                     Guild g = snap(player).guild;

@@ -65,7 +65,7 @@ public class GuildInviteHandler implements GuildSubCommandHandler {
                     }
 
                     int memberCount = ctx.guildService().getGuildMemberCount(guild.getId());
-                    int maxMembers = guild.getMaxMembers();
+                    int maxMembers = ctx.guildService().getEffectiveMaxMembers(guild);
                     if (memberCount >= maxMembers) {
                         CompatibleScheduler.runTask(ctx.plugin(), player, () -> {
                             String message = ctx.languageManager().getCoreMessage(player, "guild.invite.full",

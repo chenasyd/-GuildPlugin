@@ -1,5 +1,8 @@
 package com.guild.models;
 
+import com.guild.GuildPlugin;
+import com.guild.services.GuildLevelPolicy;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -147,44 +150,36 @@ public class GuildEconomy {
      * 计算下一级所需经验
      */
     private double calculateNextLevelExperience() {
-        switch (this.level) {
-            case 1: return 5000.0;
-            case 2: return 10000.0;
-            case 3: return 20000.0;
-            case 4: return 40000.0;
-            case 5: return 80000.0;
-            case 6: return 160000.0;
-            case 7: return 320000.0;
-            case 8: return 640000.0;
-            case 9: return 1280000.0;
-            default: return Double.MAX_VALUE;
+        GuildLevelPolicy policy = resolveLevelPolicy();
+        if (policy != null) {
+            double req = policy.getRequirementForNextLevel(this.level);
+            return req > 0 ? req : Double.MAX_VALUE;
         }
+        return GuildLevelPolicy.defaultRequirementForLevel(this.level);
     }
-    
-    /**
-     * 计算最大成员数
-     */
+
     private int calculateMaxMembers() {
-        switch (this.level) {
-            case 1: return 6;
-            case 2: return 12;
-            case 3: return 20;
-            case 4: return 30;
-            case 5: return 40;
-            case 6: return 50;
-            case 7: return 60;
-            case 8: return 75;
-            case 9: return 85;
-            case 10: return 100;
-            default: return 100;
+        GuildLevelPolicy policy = resolveLevelPolicy();
+        if (policy != null) {
+            return policy.capMembersForLevel(this.level);
         }
+        return GuildLevelPolicy.defaultMembersForLevel(this.level);
+    }
+
+    private static GuildLevelPolicy resolveLevelPolicy() {
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        return plugin != null ? plugin.getGuildLevelPolicy() : null;
     }
     
     /**
      * 获取升级进度百分比
      */
     public double getUpgradeProgress() {
-        if (this.level >= 10) {
+        GuildLevelPolicy policy = resolveLevelPolicy();
+        if (policy != null && policy.isAtMaxLevel(this.level)) {
+            return 100.0;
+        }
+        if (policy == null && this.level >= 10) {
             return 100.0;
         }
         return (this.balance / this.maxExperience) * 100.0;

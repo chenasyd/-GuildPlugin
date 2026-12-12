@@ -18,6 +18,7 @@ import com.guild.commands.BedrockFormTestCommand;
 import com.guild.listeners.PlayerListener;
 import com.guild.listeners.GuildListener;
 import com.guild.listeners.GuildHomeProtectListener;
+import com.guild.services.GuildLevelPolicy;
 import com.guild.services.GuildService;
 import com.guild.comm.api.BungeeClientAPI;
 import com.guild.comm.api.CommAPI;
@@ -57,7 +58,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.Map;
-import java.util.HashMap;
 
 public class GuildPlugin extends JavaPlugin {
     
@@ -92,9 +92,7 @@ public class GuildPlugin extends JavaPlugin {
     private com.guild.module.cloud.CloudModuleRepository cloudModuleRepository;
     private com.guild.core.cache.GuildPlayerDataCache guildPlayerDataCache;
     private GuildHomeProtectListener guildHomeProtectListener;
-    // 等级需求配置（key = 当前等级 -> 所需金额达到下一等级）
-    private Map<Integer, Double> levelRequirements = new HashMap<>();
-    private int maxGuildLevel = 10;
+    private final GuildLevelPolicy guildLevelPolicy = new GuildLevelPolicy();
     
     @Override
     public void onEnable() {
@@ -621,21 +619,12 @@ public class GuildPlugin extends JavaPlugin {
      * 热重载公会等级上限与升级资金需求表（ConfigManager）。
      */
     public void reloadLevelRequirements() {
-        try {
-            levelRequirements.clear();
-            var cfg = getConfigManager() != null ? getConfigManager().getMainConfig() : getConfig();
-            int cfgMax = cfg.getInt("guild.max-level", 10);
-            this.maxGuildLevel = Math.max(1, cfgMax);
-            for (int lvl = 1; lvl < maxGuildLevel; lvl++) {
-                double val = cfg.getDouble("guild.levels." + lvl, getDefaultRequirementForLevel(lvl));
-                levelRequirements.put(lvl, val);
-            }
-        } catch (Exception e) {
-            getLogger().warning("Failed to load level requirements config, using built-in defaults: " + e.getMessage());
-            for (int lvl = 1; lvl < maxGuildLevel; lvl++) {
-                levelRequirements.put(lvl, getDefaultRequirementForLevel(lvl));
-            }
-        }
+        var cfg = getConfigManager() != null ? getConfigManager().getMainConfig() : getConfig();
+        guildLevelPolicy.reload(cfg, getLogger());
+    }
+
+    public GuildLevelPolicy getGuildLevelPolicy() {
+        return guildLevelPolicy;
     }
 
     /**
@@ -724,28 +713,12 @@ public class GuildPlugin extends JavaPlugin {
         return activityBootstrap;
     }
 
-    private double getDefaultRequirementForLevel(int level) {
-        switch (level) {
-            case 1: return 5000;
-            case 2: return 10000;
-            case 3: return 20000;
-            case 4: return 35000;
-            case 5: return 50000;
-            case 6: return 75000;
-            case 7: return 100000;
-            case 8: return 150000;
-            case 9: return 200000;
-            default: return 0;
-        }
-    }
-
     public int getMaxGuildLevel() {
-        return maxGuildLevel;
+        return guildLevelPolicy.getMaxGuildLevel();
     }
 
     public double getRequirementForNextLevel(int currentLevel) {
-        if (currentLevel >= maxGuildLevel) return 0;
-        return levelRequirements.getOrDefault(currentLevel, getDefaultRequirementForLevel(currentLevel));
+        return guildLevelPolicy.getRequirementForNextLevel(currentLevel);
     }
 
 }

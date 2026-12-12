@@ -5,6 +5,7 @@ import com.guild.core.language.MessageResolver;
 import com.guild.models.Guild;
 import com.guild.models.GuildMember;
 import com.guild.GuildPlugin;
+import com.guild.services.GuildLevelPolicy;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
@@ -79,7 +80,7 @@ public class PlaceholderUtils {
             // 静态信息
             .replace("{guild_level}", String.valueOf(guild.getLevel()))
             .replace("{guild_balance}", String.valueOf(guild.getBalance()))
-            .replace("{guild_max_members}", String.valueOf(guild.getMaxMembers()))
+            .replace("{guild_max_members}", String.valueOf(resolveEffectiveMaxMembers(guild)))
             .replace("{guild_frozen}", guild.isFrozen() ? "True" : "False")
             
             // 经济相关变量 - 支持GUI配置中的变量名
@@ -368,73 +369,67 @@ public class PlaceholderUtils {
     /**
      * 获取下一级升级需求
      */
+    private static GuildLevelPolicy levelPolicy() {
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        return plugin != null ? plugin.getGuildLevelPolicy() : null;
+    }
+
+    /**
+     * 与入会校验一致的有效成员上限（含 {@code guild.max-members} 全局顶）。
+     */
+    public static int resolveEffectiveMaxMembers(Guild guild) {
+        if (guild == null) {
+            return 0;
+        }
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        if (plugin != null && plugin.getGuildService() != null) {
+            return plugin.getGuildService().getEffectiveMaxMembers(guild);
+        }
+        GuildLevelPolicy policy = levelPolicy();
+        if (policy != null) {
+            return policy.getEffectiveMaxMembers(guild);
+        }
+        return guild.getMaxMembers();
+    }
+
     private static String getNextLevelRequirement(int currentLevel, String lang) {
-        if (currentLevel >= 10) {
+        GuildLevelPolicy policy = levelPolicy();
+        if (policy != null && policy.isAtMaxLevel(currentLevel)) {
             return getPlaceholderMessage(lang, "level-max", "Max level reached");
         }
-        
-        double required = 0;
-        switch (currentLevel) {
-            case 1: required = 5000; break;
-            case 2: required = 10000; break;
-            case 3: required = 20000; break;
-            case 4: required = 35000; break;
-            case 5: required = 50000; break;
-            case 6: required = 75000; break;
-            case 7: required = 100000; break;
-            case 8: required = 150000; break;
-            case 9: required = 200000; break;
+        double required = policy != null
+                ? policy.getRequirementForNextLevel(currentLevel)
+                : GuildLevelPolicy.defaultRequirementForLevel(currentLevel);
+        if (required <= 0) {
+            return getPlaceholderMessage(lang, "level-max", "Max level reached");
         }
-        
-        return String.format("%.2f", required);
+        return formatBalance(required);
     }
-    
-    /**
-     * 获取等级进度
-     */
+
     private static String getLevelProgress(int currentLevel, double currentBalance) {
+        GuildLevelPolicy policy = levelPolicy();
+        if (policy != null) {
+            return policy.formatLevelProgressPercent(currentLevel, currentBalance);
+        }
         if (currentLevel >= 10) {
             return "100%";
         }
-        
-        double required = 0;
-        switch (currentLevel) {
-            case 1: required = 5000; break;
-            case 2: required = 10000; break;
-            case 3: required = 20000; break;
-            case 4: required = 35000; break;
-            case 5: required = 50000; break;
-            case 6: required = 75000; break;
-            case 7: required = 100000; break;
-            case 8: required = 150000; break;
-            case 9: required = 200000; break;
+        double required = GuildLevelPolicy.defaultRequirementForLevel(currentLevel);
+        if (required <= 0) {
+            return "0.0%";
         }
-        
         double progress = (currentBalance / required) * 100;
         return String.format("%.1f%%", Math.min(progress, 100));
     }
-    
-    /**
-     * 获取升级费用
-     */
+
     private static String getUpgradeCost(int currentLevel) {
-        if (currentLevel >= 10) {
+        GuildLevelPolicy policy = levelPolicy();
+        if (policy != null && policy.isAtMaxLevel(currentLevel)) {
             return "0";
         }
-        
-        double cost = 0;
-        switch (currentLevel) {
-            case 1: cost = 5000; break;
-            case 2: cost = 10000; break;
-            case 3: cost = 20000; break;
-            case 4: cost = 35000; break;
-            case 5: cost = 50000; break;
-            case 6: cost = 75000; break;
-            case 7: cost = 100000; break;
-            case 8: cost = 150000; break;
-            case 9: cost = 200000; break;
-        }
-        
+        double cost = policy != null
+                ? policy.getRequirementForNextLevel(currentLevel)
+                : GuildLevelPolicy.defaultRequirementForLevel(currentLevel);
         return String.format("%.2f", cost);
     }
     

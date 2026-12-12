@@ -42,6 +42,18 @@ guild:
     7: 100000.0
     8: 150000.0
     9: 200000.0
+  # Max members allowed at each guild level (capped globally by guild.max-members above)
+  members-per-level:
+    1: 6
+    2: 12
+    3: 18
+    4: 25
+    5: 35
+    6: 45
+    7: 60
+    8: 75
+    9: 90
+    10: 100
 
 # Display configuration
 display:
