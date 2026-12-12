@@ -212,6 +212,7 @@ public class GuildPlugin extends JavaPlugin {
             try {
                 // 初始化基岩版表单发送器（通过 Geyser API 反射）
                 BedrockFormSender.initialize(logger);
+                BedrockFormSender.registerGeyserEnableHook(this);
             } catch (Throwable e) {
                 logger.warning("[Init] BedrockFormSender initialization failed (Bedrock forms unavailable): " + e.getMessage());
             }

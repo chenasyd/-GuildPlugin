@@ -120,17 +120,24 @@ public class GUIManager implements Listener {
         try {
             closeGUI(player);
 
-            if (PlayerConnectionService.isBedrockPlayer(player) && gui.openBedrockForm(player)) {
-                sessions.track(player, gui);
-                if (plugin.getFileLogger() != null) {
-                    plugin.getFileLogger().logGui(player.getName(),
-                            "Opened " + gui.getGuiType() + " (Bedrock Form)");
+            if (PlayerConnectionService.isBedrockPlayer(player)) {
+                boolean sent = gui.openBedrockForm(player);
+                if (sent) {
+                    sessions.trackBedrockForm(player, gui);
+                    if (plugin.getFileLogger() != null) {
+                        plugin.getFileLogger().logGui(player.getName(),
+                                "Opened " + gui.getGuiType() + " (Bedrock Form)");
+                    }
+                    if (isDebugEnabled()) {
+                        logger.info("Player " + player.getName() + " opened Bedrock form: "
+                                + gui.getClass().getSimpleName());
+                    }
+                    return;
                 }
                 if (isDebugEnabled()) {
-                    logger.info("Player " + player.getName() + " opened Bedrock form: "
-                            + gui.getClass().getSimpleName());
+                    logger.warning("Bedrock form send failed for " + player.getName()
+                            + " — falling back to chest GUI (" + gui.getClass().getSimpleName() + ")");
                 }
-                return;
             }
 
             if (PlayerConnectionService.isBedrockPlayer(player)) {
@@ -170,6 +177,27 @@ public class GUIManager implements Listener {
     /**
      * 关闭GUI
      */
+    /**
+     * 基岩版表单关闭或提交后结束会话（不依赖 InventoryCloseEvent）。
+     */
+    public void endBedrockFormSession(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (!sessions.isBedrockFormSession(player)) {
+            return;
+        }
+        sessions.clearBedrockFormSession(player);
+        GUI gui = sessions.remove(player);
+        if (gui != null) {
+            try {
+                gui.onClose(player);
+            } catch (Exception e) {
+                logger.log(Level.WARNING, "Error closing Bedrock form session", e);
+            }
+        }
+    }
+
     public void closeGUI(Player player) {
         if (!CompatibleScheduler.isEntityThread(player)) {
             CompatibleScheduler.runTask(plugin, player, () -> closeGUI(player));
@@ -242,6 +270,10 @@ public class GUIManager implements Listener {
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+
+        if (sessions.isBedrockFormSession(player)) {
             return;
         }
 

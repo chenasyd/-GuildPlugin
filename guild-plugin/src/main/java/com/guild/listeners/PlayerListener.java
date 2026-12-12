@@ -2,6 +2,7 @@ package com.guild.listeners;
 
 import com.guild.GuildPlugin;
 import com.guild.chat.GuildChatManager;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.gui.GUIManager;
 import com.guild.core.language.LanguageManager;
@@ -47,6 +48,9 @@ public class PlayerListener implements Listener {
 
         // 检测玩家连接类型并输出完整检测链日志（同时预热 GeyserAPI 缓存）
         PlayerConnectionService.ConnectionInfo connInfo = PlayerConnectionService.detectAndLog(player);
+        if (connInfo.isBedrock()) {
+            BedrockFormSender.onBedrockPlayerReady();
+        }
 
         // 写入文件日志
         if (plugin.getFileLogger() != null) {

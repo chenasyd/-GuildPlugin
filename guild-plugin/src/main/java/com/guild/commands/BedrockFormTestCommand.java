@@ -1,6 +1,7 @@
 package com.guild.commands;
 
 import com.guild.GuildPlugin;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
@@ -15,7 +16,6 @@ import org.geysermc.cumulus.form.Form;
 import org.geysermc.cumulus.form.ModalForm;
 import org.geysermc.cumulus.form.SimpleForm;
 
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -24,8 +24,8 @@ import java.util.UUID;
 /**
  * 基岩版表单测试指令 — 用于预览 Cumulus 表单在基岩客户端上的渲染效果。
  *
- * <p>通过反射调用 {@code Geyser.api().sendForm(uuid, form)}，
- * 无需 Floodgate，仅依赖 Geyser-Spigot 运行时。
+ * <p>表单发送走 {@link BedrockFormSender}（与公会 GUI 相同：JSON 桥接 + Geyser-Spigot ClassLoader），
+ * 避免本插件 shade 后的 Cumulus 与 Geyser 运行时 Form 类型不匹配。
  *
  * <p>用法：
  * <ul>
@@ -40,51 +40,21 @@ public class BedrockFormTestCommand implements CommandExecutor, TabCompleter {
     private final GuildPlugin plugin;
     private final LanguageManager languageManager;
 
-    // 反射句柄：Geyser.api() → GeyserApiBase.sendForm(UUID, Form)
-    private static Object geyserApiInstance;
-    private static Method sendFormMethod;
-    private static boolean reflectionReady = false;
-    private static boolean reflectionFailed = false;
-
     public BedrockFormTestCommand(GuildPlugin plugin) {
         this.plugin = plugin;
         this.languageManager = plugin.getLanguageManager();
-        initReflection();
     }
 
-    /**
-     * 初始化反射句柄：Geyser.api() 和 GeyserApiBase.sendForm(UUID, Form)
-     */
-    private static void initReflection() {
-        if (reflectionReady || reflectionFailed) return;
-        try {
-            // org.geysermc.api.Geyser.api() → GeyserApiBase
-            Class<?> geyserClass = Class.forName("org.geysermc.api.Geyser");
-            Method apiMethod = geyserClass.getMethod("api");
-            geyserApiInstance = apiMethod.invoke(null);
-
-            // GeyserApiBase.sendForm(UUID, Form)
-            Class<?> formClass = Class.forName("org.geysermc.cumulus.form.Form");
-            sendFormMethod = geyserApiInstance.getClass().getMethod("sendForm", UUID.class, formClass);
-
-            reflectionReady = true;
-        } catch (Exception e) {
-            reflectionFailed = true;
+    private boolean sendForm(Player player, Form form) {
+        boolean ok = BedrockFormSender.sendForm(player.getUniqueId(), form);
+        if (!ok) {
+            plugin.getLogger().warning("[BFormTest] BedrockFormSender.sendForm failed for " + player.getUniqueId());
+            player.sendMessage(ColorUtils.colorize(languageManager.getCoreMessage(player,
+                    "bedrock-test.send-failed",
+                    "&cForm failed to send. Check server console for [BedrockForm] logs "
+                            + "(local Geyser vs proxy forward).")));
         }
-    }
-
-    /**
-     * 通过反射向基岩玩家发送表单。
-     */
-    private boolean sendForm(UUID uuid, Form form) {
-        if (!reflectionReady) return false;
-        try {
-            sendFormMethod.invoke(geyserApiInstance, uuid, form);
-            return true;
-        } catch (Exception e) {
-            plugin.getLogger().warning("[BFormTest] sendForm failed: " + e.getMessage());
-            return false;
-        }
+        return ok;
     }
 
     @Override
@@ -99,7 +69,7 @@ public class BedrockFormTestCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (!reflectionReady) {
+        if (!BedrockFormSender.isAvailable()) {
             player.sendMessage(ColorUtils.colorize(languageManager.getCoreMessage(player, "bedrock-test.geyser-unavailable", "&cGeyser API unavailable, cannot send forms.")));
             return true;
         }
@@ -133,7 +103,7 @@ public class BedrockFormTestCommand implements CommandExecutor, TabCompleter {
                     }
                 })
                 .build();
-        sendForm(player.getUniqueId(), form);
+        sendForm(player, form);
     }
 
     // ── SimpleForm 示例（模拟公会主菜单）──────────────────────────
@@ -164,7 +134,7 @@ public class BedrockFormTestCommand implements CommandExecutor, TabCompleter {
                         player.sendMessage(ColorUtils.colorize(languageManager.getCoreMessage(player, "bedrock-test.simple-closed",
                                 "&7[SimpleForm] Form closed"))))
                 .build();
-        sendForm(player.getUniqueId(), form);
+        sendForm(player, form);
     }
 
     // ── CustomForm 示例（模拟公会设置）────────────────────────────
@@ -207,7 +177,7 @@ public class BedrockFormTestCommand implements CommandExecutor, TabCompleter {
                 .closedOrInvalidResultHandler(() ->
                         player.sendMessage(ColorUtils.colorize(languageManager.getCoreMessage(player, "bedrock-test.custom-closed", "&7[CustomForm] Form closed, not saved"))))
                 .build();
-        sendForm(player.getUniqueId(), form);
+        sendForm(player, form);
     }
 
     // ── ModalForm 示例（模拟确认对话框）───────────────────────────
@@ -229,10 +199,8 @@ public class BedrockFormTestCommand implements CommandExecutor, TabCompleter {
                 .closedOrInvalidResultHandler(() ->
                         player.sendMessage(ColorUtils.colorize(languageManager.getCoreMessage(player, "bedrock-test.modal-closed", "&7[ModalForm] Dialog closed"))))
                 .build();
-        sendForm(player.getUniqueId(), form);
+        sendForm(player, form);
     }
-
-    // ── Tab 补全 ─────────────────────────────────────────────────
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {

@@ -7,7 +7,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 跟踪玩家当前打开的 GUI 会话（内存索引，不含打开/关闭 Bukkit Inventory 逻辑）。
@@ -15,12 +17,31 @@ import java.util.UUID;
 public final class GuiSessionManager {
 
     private final Map<UUID, GUI> openGuis = new HashMap<>();
+    /** 仅用 Cumulus 表单、未打开箱子界面 — 忽略玩家背包开关触发的 InventoryCloseEvent */
+    private final Set<UUID> bedrockFormSessions = ConcurrentHashMap.newKeySet();
 
     public void track(Player player, GUI gui) {
         if (player == null || gui == null) {
             return;
         }
         openGuis.put(player.getUniqueId(), gui);
+    }
+
+    public void trackBedrockForm(Player player, GUI gui) {
+        track(player, gui);
+        if (player != null) {
+            bedrockFormSessions.add(player.getUniqueId());
+        }
+    }
+
+    public boolean isBedrockFormSession(Player player) {
+        return player != null && bedrockFormSessions.contains(player.getUniqueId());
+    }
+
+    public void clearBedrockFormSession(Player player) {
+        if (player != null) {
+            bedrockFormSessions.remove(player.getUniqueId());
+        }
     }
 
     public GUI get(Player player) {
@@ -45,6 +66,7 @@ public final class GuiSessionManager {
         if (player == null) {
             return null;
         }
+        bedrockFormSessions.remove(player.getUniqueId());
         return openGuis.remove(player.getUniqueId());
     }
 
@@ -58,5 +80,6 @@ public final class GuiSessionManager {
 
     public void clear() {
         openGuis.clear();
+        bedrockFormSessions.clear();
     }
 }

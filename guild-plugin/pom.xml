@@ -201,6 +201,43 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <!-- 使用未 shade 的 Cumulus 编译桥接类，再作为资源打入 JAR，运行时注入 Geyser ClassLoader -->
+                    <execution>
+                        <id>compile-geyser-bridge</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>compile</goal>
+                        </goals>
+                        <configuration>
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.basedir}/src/geyser-bridge/java</compileSourceRoot>
+                            </compileSourceRoots>
+                            <outputDirectory>${project.build.directory}/geyser-bridge-classes</outputDirectory>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>sync-geyser-bridge-into-classes</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <copy todir="${project.build.outputDirectory}/geyser-bridge" failonerror="true">
+                                    <fileset dir="${project.build.directory}/geyser-bridge-classes" includes="**/*.class"/>
+                                </copy>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -323,6 +360,11 @@
                                 <relocation>
                                     <pattern>org.geysermc.cumulus</pattern>
                                     <shadedPattern>com.guild.libs.cumulus</shadedPattern>
+                                    <!-- 桥接 class 须在 Geyser ClassLoader 内引用真实 org.geysermc.cumulus -->
+                                    <excludes>
+                                        <exclude>com/guild/geyser/bridge/**</exclude>
+                                        <exclude>geyser-bridge/com/guild/geyser/bridge/**</exclude>
+                                    </excludes>
                                 </relocation>
                             </relocations>
                         </configuration>

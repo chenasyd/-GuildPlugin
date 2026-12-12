@@ -1,8 +1,15 @@
 package com.guild.core.geyser;
 
+import com.guild.GuildPlugin;
 import com.guild.comm.api.BungeeClientAPI;
+import com.guild.core.utils.CompatibleScheduler;
 import com.google.gson.JsonObject;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.plugin.Plugin;
 import org.geysermc.cumulus.form.CustomForm;
 import org.geysermc.cumulus.form.Form;
@@ -12,136 +19,242 @@ import org.geysermc.cumulus.form.impl.FormDefinitions;
 import org.geysermc.cumulus.form.util.FormType;
 
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BiConsumer;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * 基岩版表单发送工具 — 支持本地 Geyser 直发和 BungeeCord 代理转发两种模式。
- *
- * <h3>传输模式</h3>
- * <ol>
- *   <li><b>本地 Geyser</b>（单服模式）：表单序列化为 JSON → 通过 Geyser ClassLoader
- *       反序列化为 Geyser 的 Cumulus Form → 调用 Geyser API 发送。
- *       使用 JSON 桥接避免 shade 重定位后的 ClassLoader 不匹配。</li>
- *   <li><b>代理转发</b>（BungeeCord 模式）：表单序列化为 JSON → 通过 BungeeClientAPI
- *       发送到代理 → 代理用其 Geyser 实例反序列化并发送 → 玩家响应回传后端。</li>
- * </ol>
- *
- * <h3>响应处理</h3>
- * <p>
- * 发送时原始 Form 对象（含 validResultHandler/closedResultHandler）存入
- * {@code pendingForms} 映射。响应到达后通过 Cumulus 的
- * {@code FormDefinitions.definitionFor(form).handleFormResponse(form, data)}
- * 触发原始 handler。
- *
- * <p>在 GuildPlugin#onEnable 中调用 {@link #initialize(Logger)} 初始化。
+ * 基岩版表单发送 — 本地 Geyser-Spigot（与 Bungee FormForwardHandler 相同的 API+JSON 路径）
+ * 或 Bungee 代理转发。
  */
 public final class BedrockFormSender {
 
-    /** 本地 Geyser API 实例（Geyser 未安装时为 null） */
+    private static final String GEYSER_PLUGIN_NAME = "Geyser-Spigot";
+    private static final String FLOODGATE_FORM_CHANNEL = "floodgate:form";
+    /** Geyser 关 Java 箱子后往往需要下一 tick 才能弹表单 */
+    private static final long LOCAL_SEND_DELAY_TICKS = 2L;
+
     private static Object localApiInstance;
-    /** 本地 Geyser sendForm(UUID, Form) 方法句柄 */
-    private static Method localSendFormMethod;
-    /** 本地 Geyser 插件的 ClassLoader（用于加载 Geyser 侧的 Cumulus 类） */
+    private static Method connectionByUuidMethod;
     private static ClassLoader localGeyserClassLoader;
-    /** 本地 Geyser 是否可用 */
-    private static boolean localGeyserReady = false;
+    private static boolean localGeyserReady;
+    private static volatile boolean delayedInitScheduled;
+    private static volatile boolean floodgateChannelsRegistered;
 
     private static Logger logger;
 
-    /**
-     * 待响应表单映射：formId → 原始 Form 对象（含 handler）。
-     * 发送时存入，响应到达时移除并触发 handler。
-     */
     private static final ConcurrentHashMap<String, Form> pendingForms = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, UUID> pendingFormOwners = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Integer, String> floodgateFormKeys = new ConcurrentHashMap<>();
+    private static final AtomicInteger floodgateIdSequence = new AtomicInteger(1);
 
     private BedrockFormSender() {}
 
-    // ── 初始化 ──────────────────────────────────────────────────
-
-    /**
-     * 初始化表单发送器。检测本地 Geyser 可用性。
-     * 代理转发模式通过 BungeeClientAPI.isInitialized() 动态检测。
-     */
     public static void initialize(Logger pluginLogger) {
         logger = pluginLogger;
+        ensureFloodgateChannelsRegistered();
         initLocalGeyser();
+        scheduleDelayedInitRetries();
     }
 
-    /**
-     * 检测本地 Geyser-Spigot 并获取 API 句柄。
-     * 使用 Geyser 插件的 ClassLoader 加载其 API 类（避免 ClassLoader 隔离问题）。
-     */
+    /** GuildPlugin 往往早于 Geyser-Spigot 启用，需在 Geyser 完成加载后重试本地初始化。 */
+    public static void registerGeyserEnableHook(org.bukkit.plugin.Plugin plugin) {
+        Bukkit.getPluginManager().registerEvents(new Listener() {
+            @EventHandler
+            public void onPluginEnable(PluginEnableEvent event) {
+                if (GEYSER_PLUGIN_NAME.equals(event.getPlugin().getName())) {
+                    initLocalGeyser();
+                }
+            }
+
+            @EventHandler
+            public void onServerLoad(ServerLoadEvent event) {
+                initLocalGeyser();
+            }
+        }, plugin);
+    }
+
+    /** Geyser API 可能在 GuildPlugin onEnable 之后才 register，补几次轻量重试即可（不必整体延长插件启动）。 */
+    private static void scheduleDelayedInitRetries() {
+        if (delayedInitScheduled) {
+            return;
+        }
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        if (plugin == null || Bukkit.getPluginManager().getPlugin(GEYSER_PLUGIN_NAME) == null) {
+            return;
+        }
+        delayedInitScheduled = true;
+        long[] delays = {20L, 60L, 100L};
+        for (long ticks : delays) {
+            CompatibleScheduler.runTaskLater(plugin, () -> {
+                if (!localGeyserReady) {
+                    initLocalGeyser();
+                }
+            }, ticks);
+        }
+    }
+
+    public static void onBedrockPlayerReady() {
+        if (!localGeyserReady) {
+            initLocalGeyser();
+        }
+    }
+
+    private static void ensureLocalGeyser() {
+        if (!localGeyserReady) {
+            initLocalGeyser();
+        }
+    }
+
     private static void initLocalGeyser() {
         try {
-            Plugin geyserPlugin = Bukkit.getPluginManager().getPlugin("Geyser-Spigot");
+            Plugin geyserPlugin = Bukkit.getPluginManager().getPlugin(GEYSER_PLUGIN_NAME);
             if (geyserPlugin == null) {
-                logger.info("[BedrockForm] Local Geyser not installed - using proxy forwarding mode.");
                 return;
             }
 
             ClassLoader geyserLoader = geyserPlugin.getClass().getClassLoader();
-
-            // 通过 Geyser ClassLoader 加载 API 类
             Class<?> geyserClass = Class.forName("org.geysermc.api.Geyser", true, geyserLoader);
-            Method apiMethod = geyserClass.getMethod("api");
-            localApiInstance = apiMethod.invoke(null);
+            if (!(boolean) geyserClass.getMethod("isRegistered").invoke(null)) {
+                return;
+            }
 
-            // 获取 sendForm(UUID, Form) 方法 — Form 类也来自 Geyser 的 ClassLoader
-            Class<?> formClass = Class.forName("org.geysermc.cumulus.form.Form", true, geyserLoader);
-            localSendFormMethod = localApiInstance.getClass()
-                    .getMethod("sendForm", UUID.class, formClass);
+            Object api = geyserClass.getMethod("api").invoke(null);
+            if (api == null) {
+                return;
+            }
 
+            localApiInstance = api;
             localGeyserClassLoader = geyserLoader;
+            try {
+                connectionByUuidMethod = api.getClass().getMethod("connectionByUuid", UUID.class);
+            } catch (NoSuchMethodException e) {
+                connectionByUuidMethod = null;
+            }
+
+            GeyserFormBridgeInstaller.install(geyserPlugin, logger);
+            ensureFloodgateChannelsRegistered();
             localGeyserReady = true;
-            logger.info("[BedrockForm] Local Geyser detected - direct send mode enabled.");
+
+            if (logger != null) {
+                boolean bridge = GeyserFormBridgeInstaller.isReady();
+                boolean floodgate = GeyserFloodgateAuth.isFloodgateAuthEnabled();
+                if (bridge || floodgate) {
+                    logger.info("[BedrockForm] Local Geyser ready (bridge=" + bridge + ", floodgateAuth="
+                            + floodgate + ").");
+                } else {
+                    logger.warning("[BedrockForm] Geyser detected but no working form transport "
+                            + "(bridge missing from JAR? rebuild with mvn package).");
+                }
+            }
         } catch (ClassNotFoundException e) {
-            logger.info("[BedrockForm] Geyser API class unavailable - using proxy forwarding mode.");
+            if (logger != null) {
+                logger.info("[BedrockForm] Geyser API not on classpath of " + GEYSER_PLUGIN_NAME + ".");
+            }
         } catch (Exception e) {
-            logger.info("[BedrockForm] Local Geyser initialization failed ("
-                    + e.getClass().getSimpleName() + ") - using proxy forwarding mode.");
+            if (logger != null) {
+                logger.info("[BedrockForm] Local Geyser init failed: " + e.getMessage());
+            }
         }
     }
 
-    // ── 公共 API ────────────────────────────────────────────────
-
-    /**
-     * 表单发送是否可用（本地 Geyser 或代理转发任一可用）。
-     */
-    public static boolean isAvailable() {
-        return localGeyserReady || BungeeClientAPI.isInitialized();
+    /** 必须由 GuildPlugin 注册并向其发送，否则会报 unregistered channel。 */
+    private static void ensureFloodgateChannelsRegistered() {
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        if (plugin == null || !plugin.isEnabled()) {
+            return;
+        }
+        if (floodgateChannelsRegistered) {
+            return;
+        }
+        synchronized (BedrockFormSender.class) {
+            if (floodgateChannelsRegistered) {
+                return;
+            }
+            var messenger = Bukkit.getMessenger();
+            if (!messenger.isOutgoingChannelRegistered(plugin, FLOODGATE_FORM_CHANNEL)) {
+                messenger.registerOutgoingPluginChannel(plugin, FLOODGATE_FORM_CHANNEL);
+            }
+            if (!messenger.isIncomingChannelRegistered(plugin, FLOODGATE_FORM_CHANNEL)) {
+                messenger.registerIncomingPluginChannel(plugin, FLOODGATE_FORM_CHANNEL,
+                        (channel, player, message) -> {
+                            if (FLOODGATE_FORM_CHANNEL.equals(channel)) {
+                                handleFloodgatePluginMessage(message);
+                            }
+                        });
+            }
+            floodgateChannelsRegistered = true;
+        }
     }
 
-    /**
-     * 向基岩玩家发送 Cumulus 表单。
-     * <p>
-     * 表单先序列化为 JSON，然后根据可用传输模式发送：
-     * 优先本地 Geyser 直发，回退到 BungeeCord 代理转发。
-     *
-     * @param uuid 玩家 UUID
-     * @param formObj Cumulus 表单实例（SimpleForm / CustomForm），以 Object 传递
-     * @return true 发送成功
-     */
+    private static void handleFloodgatePluginMessage(byte[] message) {
+        if (message == null || message.length < 2) {
+            return;
+        }
+        int key = ((message[0] & 0xFF) << 8) | (message[1] & 0xFF);
+        String formId = floodgateFormKeys.remove(key);
+        if (formId == null) {
+            return;
+        }
+        String responseData = message.length > 2
+                ? new String(message, 2, message.length - 2, StandardCharsets.UTF_8)
+                : null;
+        handleFormResponse(formId, responseData);
+    }
+
+    public static boolean isAvailable() {
+        ensureLocalGeyser();
+        return localGeyserReady || shouldUseProxyForward();
+    }
+
+    private static boolean shouldUseProxyForward() {
+        if (Bukkit.getPluginManager().getPlugin(GEYSER_PLUGIN_NAME) != null) {
+            return false;
+        }
+        return BungeeClientAPI.isInitialized();
+    }
+
     public static boolean sendForm(UUID uuid, Object formObj) {
-        if (!(formObj instanceof Form)) {
-            if (logger != null) {
-                logger.warning("[BedrockForm] sendForm: invalid form object: "
-                        + (formObj != null ? formObj.getClass().getName() : "null"));
-            }
+        if (!(formObj instanceof Form form)) {
             return false;
         }
 
-        Form form = (Form) formObj;
-        String formId = UUID.randomUUID().toString();
+        Player player = Bukkit.getPlayer(uuid);
+        if (player != null && player.isOnline()) {
+            if (!CompatibleScheduler.isEntityThread(player)) {
+                GuildPlugin plugin = GuildPlugin.getInstance();
+                if (plugin != null) {
+                    AtomicBoolean result = new AtomicBoolean(false);
+                    CountDownLatch latch = new CountDownLatch(1);
+                    CompatibleScheduler.runTask(plugin, player, () -> {
+                        try {
+                            result.set(sendForm(uuid, formObj));
+                        } finally {
+                            latch.countDown();
+                        }
+                    });
+                    try {
+                        latch.await(8, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return result.get();
+                }
+            }
+            player.closeInventory();
+        }
 
-        // 序列化表单为 JSON（使用 shade 重定位后的 Cumulus）
+        String formId = UUID.randomUUID().toString();
         String json;
         int typeOrdinal;
         try {
             json = FormDefinitions.instance().codecFor(form).jsonData(form);
-            // Form 接口无 type() 方法，通过 instanceof 判断类型
             if (form instanceof SimpleForm) {
                 typeOrdinal = FormType.SIMPLE_FORM.ordinal();
             } else if (form instanceof ModalForm) {
@@ -149,152 +262,228 @@ public final class BedrockFormSender {
             } else if (form instanceof CustomForm) {
                 typeOrdinal = FormType.CUSTOM_FORM.ordinal();
             } else {
-                if (logger != null) {
-                    logger.warning("[BedrockForm] Unknown form type: " + form.getClass().getName());
-                }
                 return false;
             }
         } catch (Exception e) {
             if (logger != null) {
-                logger.warning("[BedrockForm] Form serialization failed: " + e.getMessage());
+                logger.warning("[BedrockForm] Serialization failed: " + e.getMessage());
             }
             return false;
         }
 
-        // 存入待响应映射（响应到达时触发原始 handler）
         pendingForms.put(formId, form);
+        pendingFormOwners.put(formId, uuid);
+        ensureLocalGeyser();
 
-        // 优先本地 Geyser 直发
-        if (localGeyserReady) {
-            if (sendViaLocalGeyser(uuid, formId, json, typeOrdinal)) {
-                return true;
-            }
+        Player online = Bukkit.getPlayer(uuid);
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        if (!localGeyserReady || online == null || !online.isOnline() || plugin == null) {
+            return dispatchTransports(uuid, formId, json, typeOrdinal);
         }
 
-        // 回退到代理转发
-        if (BungeeClientAPI.isInitialized()) {
-            if (sendViaProxy(uuid, formId, json, typeOrdinal)) {
-                return true;
-            }
+        // 实体线程：关箱后延迟 2 tick 再发（与 Geyser FormCache 一致）；不可在本线程 await，否则会死锁
+        if (CompatibleScheduler.isEntityThread(online)) {
+            CompatibleScheduler.runTaskLater(plugin, online, () -> {
+                if (!dispatchTransports(uuid, formId, json, typeOrdinal)) {
+                    cleanupPending(formId);
+                    if (logger != null) {
+                        logger.warning("[BedrockForm] Deferred local send failed for " + uuid);
+                    }
+                }
+            }, LOCAL_SEND_DELAY_TICKS);
+            return true;
         }
 
-        // 所有传输方式均失败
+        AtomicBoolean ok = new AtomicBoolean(false);
+        CountDownLatch latch = new CountDownLatch(1);
+        CompatibleScheduler.runTaskLater(plugin, online, () -> {
+            try {
+                ok.set(dispatchTransports(uuid, formId, json, typeOrdinal));
+            } finally {
+                latch.countDown();
+            }
+        }, LOCAL_SEND_DELAY_TICKS);
+        try {
+            if (!latch.await(8, TimeUnit.SECONDS)) {
+                cleanupPending(formId);
+                return false;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            cleanupPending(formId);
+            return false;
+        }
+        return ok.get();
+    }
+
+    private static void cleanupPending(String formId) {
         pendingForms.remove(formId);
+        pendingFormOwners.remove(formId);
+    }
+
+    private static boolean dispatchTransports(UUID uuid, String formId, String json, int typeOrdinal) {
+        if (localGeyserReady) {
+            if (sendViaGeyserBridge(uuid, formId, json, typeOrdinal)) {
+                if (logger != null) {
+                    logger.info("[BedrockForm] Sent via GeyserFormBridge to " + uuid);
+                }
+                return true;
+            }
+            if (GeyserFloodgateAuth.isFloodgateAuthEnabled()) {
+                if (sendViaFloodgateChannel(uuid, formId, json, typeOrdinal)) {
+                    if (logger != null) {
+                        logger.info("[BedrockForm] Sent via floodgate:form to " + uuid);
+                    }
+                    return true;
+                }
+            } else if (logger != null) {
+                logger.fine("[BedrockForm] Skipping floodgate:form (Geyser auth-type is not floodgate)");
+            }
+        }
+
+        if (shouldUseProxyForward() && sendViaProxy(uuid, formId, json, typeOrdinal)) {
+            if (logger != null) {
+                logger.info("[BedrockForm] Forwarded to proxy for " + uuid);
+            }
+            return true;
+        }
+
+        cleanupPending(formId);
         if (logger != null) {
-            logger.warning("[BedrockForm] No available transport (localGeyser="
-                    + localGeyserReady + ", proxy=" + BungeeClientAPI.isInitialized() + ")");
+            logger.warning("[BedrockForm] All transports failed for " + uuid);
         }
         return false;
     }
 
-    /**
-     * 处理表单响应（由代理回传或本地 Geyser 桥接触发）。
-     * <p>
-     * 查找原始 Form 对象，通过 Cumulus 的 handleFormResponse 触发
-     * 原始 validResultHandler / closedResultHandler。
-     *
-     * @param formId       表单唯一标识
-     * @param responseData 原始响应 JSON（null 或空字符串表示表单被关闭）
-     */
     public static void handleFormResponse(String formId, String responseData) {
         Form form = pendingForms.remove(formId);
+        UUID owner = pendingFormOwners.remove(formId);
         if (form == null) {
-            if (logger != null) {
-                logger.warning("[BedrockForm] No matching pending form: " + formId);
-            }
             return;
         }
         try {
-            // 空字符串触发 closedResultHandler，有效 JSON 触发 validResultHandler
-            String data = (responseData != null) ? responseData : "";
+            String data = responseData != null ? responseData : "";
             FormDefinitions.instance().definitionFor(form).handleFormResponse(form, data);
         } catch (Exception e) {
             if (logger != null) {
                 logger.warning("[BedrockForm] Response handling failed: " + e.getMessage());
             }
+        } finally {
+            if (owner != null) {
+                Player player = Bukkit.getPlayer(owner);
+                GuildPlugin plugin = GuildPlugin.getInstance();
+                if (player != null && plugin != null && plugin.getGuiManager() != null) {
+                    plugin.getGuiManager().endBedrockFormSession(player);
+                }
+            }
         }
     }
 
-    /**
-     * 清理资源（onDisable 时调用）。
-     */
     public static void shutdown() {
         pendingForms.clear();
+        pendingFormOwners.clear();
+        floodgateFormKeys.clear();
+        GuildPlugin plugin = GuildPlugin.getInstance();
+        if (plugin != null) {
+            var messenger = Bukkit.getMessenger();
+            if (messenger.isOutgoingChannelRegistered(plugin, FLOODGATE_FORM_CHANNEL)) {
+                messenger.unregisterOutgoingPluginChannel(plugin, FLOODGATE_FORM_CHANNEL);
+            }
+            if (messenger.isIncomingChannelRegistered(plugin, FLOODGATE_FORM_CHANNEL)) {
+                messenger.unregisterIncomingPluginChannel(plugin, FLOODGATE_FORM_CHANNEL);
+            }
+        }
         localGeyserReady = false;
+        delayedInitScheduled = false;
         localApiInstance = null;
-        localSendFormMethod = null;
+        connectionByUuidMethod = null;
         localGeyserClassLoader = null;
+        floodgateChannelsRegistered = false;
     }
 
-    /**
-     * @return 当前待响应表单数量（调试用）
-     */
-    public static int getPendingFormCount() {
-        return pendingForms.size();
-    }
-
-    // ── 传输实现 ────────────────────────────────────────────────
-
-    /**
-     * 本地 Geyser 直发：JSON → Geyser ClassLoader 反序列化 → Geyser API 发送。
-     * <p>
-     * 反序列化时附加响应转发 handler，将原始响应回传到本类的
-     * {@link #handleFormResponse(String, String)}。
-     */
-    private static boolean sendViaLocalGeyser(UUID uuid, String formId,
-                                               String json, int typeOrdinal) {
+    private static boolean sendViaGeyserBridge(UUID uuid, String formId, String json, int typeOrdinal) {
+        if (localApiInstance == null || connectionByUuidMethod == null) {
+            return false;
+        }
+        Plugin geyserPlugin = Bukkit.getPluginManager().getPlugin(GEYSER_PLUGIN_NAME);
+        if (geyserPlugin == null || !GeyserFormBridgeInstaller.install(geyserPlugin, logger)
+                || !GeyserFormBridgeInstaller.isReady()) {
+            return false;
+        }
         try {
-            // 通过 Geyser ClassLoader 加载 Cumulus 类
-            Class<?> formsClass = Class.forName(
-                    "org.geysermc.cumulus.Forms", true, localGeyserClassLoader);
-            Class<?> formTypeClass = Class.forName(
-                    "org.geysermc.cumulus.form.util.FormType", true, localGeyserClassLoader);
-
-            // 获取 FormType 枚举值
-            Object formType = formTypeClass.getMethod("fromOrdinal", int.class)
-                    .invoke(null, typeOrdinal);
-
-            // 响应转发 handler：Geyser 侧收到玩家响应后回调此 handler
-            BiConsumer<Object, String> responseHandler = (geyserForm, responseData) ->
-                    handleFormResponse(formId, responseData);
-
-            // 反序列化为 Geyser 侧的 Form 对象
-            Method fromJson = formsClass.getMethod(
-                    "fromJson", String.class, formTypeClass, BiConsumer.class);
-            Object geyserForm = fromJson.invoke(null, json, formType, responseHandler);
-
-            // 通过 Geyser API 发送
-            localSendFormMethod.invoke(localApiInstance, uuid, geyserForm);
-            return true;
+            Object connection = connectionByUuidMethod.invoke(localApiInstance, uuid);
+            if (connection == null) {
+                if (logger != null) {
+                    logger.warning("[BedrockForm] connectionByUuid null for " + uuid);
+                }
+                return false;
+            }
+            Method bridgeSend = GeyserFormBridgeInstaller.sendMethod();
+            Object result = bridgeSend.invoke(null, connection, json, typeOrdinal,
+                    (java.util.function.Consumer<String>) data -> handleFormResponse(formId, data));
+            return result instanceof Boolean && (Boolean) result;
         } catch (Exception e) {
             if (logger != null) {
-                logger.warning("[BedrockForm] Local Geyser send failed: " + e.getMessage());
+                Throwable root = e;
+                while (root.getCause() != null && root.getCause() != root) {
+                    root = root.getCause();
+                }
+                logger.log(Level.WARNING, "[BedrockForm] GeyserFormBridge send failed: "
+                        + root.getClass().getSimpleName() + ": " + root.getMessage(), e);
             }
             return false;
         }
     }
 
-    /**
-     * 代理转发：JSON → BungeeClientAPI → 代理端 Geyser 发送。
-     * <p>
-     * 消息类型 {@code guild.form.send}，代理端收到后反序列化并通过
-     * 其 Geyser 实例发送。玩家响应通过 {@code guild.form.response} 回传。
-     */
-    private static boolean sendViaProxy(UUID uuid, String formId,
-                                         String json, int typeOrdinal) {
+    private static boolean sendViaFloodgateChannel(UUID uuid, String formId, String json, int typeOrdinal) {
+        Player player = Bukkit.getPlayer(uuid);
+        GuildPlugin guildPlugin = GuildPlugin.getInstance();
+        if (player == null || !player.isOnline() || guildPlugin == null) {
+            return false;
+        }
+
+        ensureFloodgateChannelsRegistered();
+        int key = allocateFloodgateKey(formId);
+        byte[] jsonBytes = json.getBytes(StandardCharsets.UTF_8);
+        byte[] payload = new byte[3 + jsonBytes.length];
+        payload[0] = (byte) typeOrdinal;
+        payload[1] = (byte) (key >> 8);
+        payload[2] = (byte) key;
+        System.arraycopy(jsonBytes, 0, payload, 3, jsonBytes.length);
+
+        try {
+            player.sendPluginMessage(guildPlugin, FLOODGATE_FORM_CHANNEL, payload);
+            return true;
+        } catch (Exception e) {
+            floodgateFormKeys.remove(key);
+            if (logger != null) {
+                logger.warning("[BedrockForm] floodgate:form failed: " + e.getMessage());
+            }
+            return false;
+        }
+    }
+
+    private static int allocateFloodgateKey(String formId) {
+        int key;
+        do {
+            key = floodgateIdSequence.getAndIncrement() & 0xFFFF;
+            if (key == 0) {
+                key = floodgateIdSequence.getAndIncrement() & 0xFFFF;
+            }
+        } while (floodgateFormKeys.putIfAbsent(key, formId) != null);
+        return key;
+    }
+
+    private static boolean sendViaProxy(UUID uuid, String formId, String json, int typeOrdinal) {
         try {
             JsonObject payload = new JsonObject();
             payload.addProperty("uuid", uuid.toString());
             payload.addProperty("formId", formId);
             payload.addProperty("formType", typeOrdinal);
             payload.addProperty("formJson", json);
-
             BungeeClientAPI.sendToBungee("guild.form.send", payload.toString());
             return true;
         } catch (Exception e) {
-            if (logger != null) {
-                logger.warning("[BedrockForm] Proxy forwarding failed: " + e.getMessage());
-            }
             return false;
         }
     }
