@@ -64,7 +64,10 @@ version: 1.0.0
 author: "YourName"
 description: "A simple example module"
 main: com.example.guild.MyFirstModule
-api-version: 1.5.0
+api-version: 1.6.7
+guild-api:
+  min: "1.6.3"
+  # max: "1.7.0"   # optional exclusive upper bound (reject loading if core API >= max)
 type: mixed
 folia-compatible: true
 depends: []
@@ -138,7 +141,9 @@ UNLOADED → LOADING → ACTIVE → DISABLING → UNLOADED
 | `version` | Yes | `version` | Semantic version |
 | `author` | Yes | `author` | Author name |
 | `main` | Yes | `main` | Fully qualified main class |
-| `apiVersion` | Yes | `api-version` | Required minimum API version |
+| `apiVersion` | Yes | `api-version` | API level the module was built against (compile target) |
+| `guildApiMin` | Recommended | `guild-api.min` | Minimum Guild API required at runtime (defaults to core `MIN_SUPPORTED` if omitted) |
+| `guildApiMax` | No | `guild-api.max` | Exclusive upper bound — refuse load if core API is **≥** this value |
 | `description` | No | `description` | Module description |
 | `type` | No | `type` | `gui`, `data`, or `mixed` (default) |
 | `depends` | No | `depends` | Hard dependency module IDs |
@@ -942,7 +947,10 @@ name: "Your Module Name"        # Display name
 version: 1.0.0                  # Semantic version
 author: "Your Name"             # Author
 main: com.example.YourModule    # Fully qualified main class
-api-version: 1.5.0              # Minimum API version
+api-version: 1.6.7              # Compile target (SDK level module was built against)
+guild-api:
+  min: "1.6.3"                  # Required runtime minimum (see GuildApiVersions.MIN_SUPPORTED)
+  # max: "1.7.0"                # Optional exclusive cap — load rejected if core API >= max
 
 # Optional
 description: "Brief description" # Module description
@@ -1009,7 +1017,7 @@ Copy the JAR to `plugins/GuildPlugin/modules/`, then:
 
 ## FAQ
 
-**Module fails to load?** Check that `module.yml` exists at JAR root, `main` class is correct, and `api-version` is compatible. Review console error stack trace. On Folia servers, ensure `folia-compatible: true` is set in `module.yml`.
+**Module fails to load?** Check that `module.yml` exists at JAR root, `main` class is correct, and `guild-api.min` ≤ core API from `GuildApiVersions.CURRENT`. If you set `guild-api.max`, ensure the server’s API is **below** that value. Review console error stack trace. On Folia servers, ensure `folia-compatible: true` is set in `module.yml`.
 
 **GUI button not showing?** Use `GUIExtensionHook.AUTO_SLOT` to avoid slot conflicts. Verify the GUI type name is correct.
 

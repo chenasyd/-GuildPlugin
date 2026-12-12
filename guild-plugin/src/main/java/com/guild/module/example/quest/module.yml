@@ -5,6 +5,8 @@ author: GuildPlugin-Team
 description: "Guild quest system - accept quests, track progress, claim rewards"
 main: com.guild.module.example.quest.GuildQuestModule
 api-version: 1.6.7
+guild-api:
+  min: "1.6.3"
 type: functional
 folia-compatible: true
 config-prefix: quest

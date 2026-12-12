@@ -19,7 +19,12 @@ public class ModuleDescriptor {
     private String author;          // 作者
     private String description;     // 描述
     private String main;            // 模块主类全限定名
-    private String apiVersion;      // 要求的核心API版本
+    /** 模块编译时针对的 Guild API 版本（兼容旧 module.yml） */
+    private String apiVersion;
+    /** 模块要求的最低 Guild API（{@code guild-api.min}） */
+    private String guildApiMin;
+    /** 模块支持的上限（不含，{@code guild-api.max}） */
+    private String guildApiMaxExclusive;
     private List<String> depends;   // 硬依赖列表
     private List<String> softDepends; // 软依赖列表
     private String type;            // 模块类型：gui | command | event | api | mixed
@@ -58,6 +63,17 @@ public class ModuleDescriptor {
         desc.description = config.getString("description", "");
         desc.main = config.getString("main");
         desc.apiVersion = config.getString("api-version", "1.0.0");
+        ConfigurationSection guildApi = config.getConfigurationSection("guild-api");
+        if (guildApi != null) {
+            desc.guildApiMin = guildApi.getString("min");
+            desc.guildApiMaxExclusive = guildApi.getString("max");
+        }
+        if (desc.guildApiMin == null || desc.guildApiMin.isBlank()) {
+            desc.guildApiMin = config.getString("guild-api-min");
+        }
+        if (desc.guildApiMaxExclusive == null || desc.guildApiMaxExclusive.isBlank()) {
+            desc.guildApiMaxExclusive = config.getString("guild-api-max");
+        }
         desc.type = config.getString("type", "mixed");
         desc.configPrefix = config.getString("config-prefix", desc.id);
 
@@ -135,6 +151,14 @@ public class ModuleDescriptor {
 
     public String getApiVersion() { return apiVersion; }
     public void setApiVersion(String apiVersion) { this.apiVersion = apiVersion; }
+
+    public String getGuildApiMin() { return guildApiMin; }
+    public void setGuildApiMin(String guildApiMin) { this.guildApiMin = guildApiMin; }
+
+    public String getGuildApiMaxExclusive() { return guildApiMaxExclusive; }
+    public void setGuildApiMaxExclusive(String guildApiMaxExclusive) {
+        this.guildApiMaxExclusive = guildApiMaxExclusive;
+    }
 
     public List<String> getDepends() { return Collections.unmodifiableList(depends); }
     public void setDepends(List<String> depends) { this.depends = new ArrayList<>(depends); }

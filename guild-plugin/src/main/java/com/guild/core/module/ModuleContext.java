@@ -40,6 +40,8 @@ public class ModuleContext {
     private final GuildPluginAPI api;
     private final ModuleConfigSection config;
     private final Logger logger;
+    /** 与本模块协商后实际绑定的 Guild API 版本 */
+    private final String negotiatedGuildApiVersion;
 
     /** Tracked Bukkit event listeners for auto-cleanup on module unload */
     private final List<Listener> trackedListeners = new CopyOnWriteArrayList<>();
@@ -47,9 +49,15 @@ public class ModuleContext {
     private final List<ScheduledTaskHandle> trackedTasks = new CopyOnWriteArrayList<>();
 
     public ModuleContext(GuildPlugin plugin, ModuleDescriptor descriptor, GuildPluginAPI sharedApi) {
+        this(plugin, descriptor, sharedApi, com.guild.sdk.GuildApiVersions.CURRENT);
+    }
+
+    public ModuleContext(GuildPlugin plugin, ModuleDescriptor descriptor, GuildPluginAPI sharedApi,
+                         String negotiatedGuildApiVersion) {
         this.plugin = plugin;
         this.descriptor = descriptor;
         this.api = sharedApi;
+        this.negotiatedGuildApiVersion = negotiatedGuildApiVersion;
         this.config = new ModuleConfigSection(plugin, descriptor.getId());
         this.logger = Logger.getLogger("GuildModule." + descriptor.getName());
     }
@@ -61,6 +69,16 @@ public class ModuleContext {
 
     /** 获取统一 API 门面（推荐方式） */
     public GuildPluginAPI getApi() { return api; }
+
+    /** 主插件当前提供的 Guild API 版本。 */
+    public String getProvidedGuildApiVersion() {
+        return api.getGuildApiVersion();
+    }
+
+    /** 本模块加载时协商使用的 Guild API 版本（自动选型结果）。 */
+    public String getNegotiatedGuildApiVersion() {
+        return negotiatedGuildApiVersion;
+    }
 
     /** 公会只读查询域 API（与 {@link #getApi()} 同一实例）。 */
     public GuildQueryAPI getGuildQueryApi() { return api; }

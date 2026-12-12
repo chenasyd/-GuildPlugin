@@ -369,6 +369,11 @@ telemetry:
   bstats-plugin-id: 31803
 
 # Remote version check (GitHub + Modrinth). Manual: /guildadmin update
+# External module JARs (plugins/GuildPlugin/modules/). See module.yml guild-api.* and api-version.
+modules:
+  # Guild API version provided by this plugin build (see com.guild.sdk.GuildApiVersions)
+  guild-api-version: "1.6.7"
+
 update-check:
   enabled: true
   check-on-startup: true

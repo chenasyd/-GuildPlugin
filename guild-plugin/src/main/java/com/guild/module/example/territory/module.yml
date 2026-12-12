@@ -5,6 +5,8 @@ author: "GuildPlugin Team"
 description: "Guild territory claims via WorldGuard (soft runtime dependency on WorldGuard + WorldEdit)"
 type: mixed
 api-version: 1.6.7
+guild-api:
+  min: "1.6.3"
 main: com.guild.module.example.territory.TerritoryModule
 folia-compatible: true
 config-prefix: territory

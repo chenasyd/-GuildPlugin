@@ -6,6 +6,7 @@ import com.guild.core.events.EventBus;
 import com.guild.core.gui.GUI;
 import com.guild.core.gui.GUIManager;
 import com.guild.core.language.LanguageManager;
+import com.guild.sdk.GuildApiVersions;
 import com.guild.sdk.GuildPluginAPI;
 import com.guild.sdk.api.GuildMemberAPI;
 import com.guild.sdk.api.GuildQueryAPI;
@@ -26,11 +27,18 @@ public class ModuleContext {
     private final GuildPluginAPI api;
     private final ModuleConfigSection config;
     private final Logger logger;
+    private final String negotiatedGuildApiVersion;
 
     public ModuleContext(GuildPlugin plugin, ModuleDescriptor descriptor, GuildPluginAPI sharedApi) {
+        this(plugin, descriptor, sharedApi, GuildApiVersions.CURRENT);
+    }
+
+    public ModuleContext(GuildPlugin plugin, ModuleDescriptor descriptor, GuildPluginAPI sharedApi,
+                         String negotiatedGuildApiVersion) {
         this.plugin = plugin;
         this.descriptor = descriptor;
         this.api = sharedApi;
+        this.negotiatedGuildApiVersion = negotiatedGuildApiVersion;
         this.config = new ModuleConfigSection(plugin, descriptor != null ? descriptor.getId() : "module");
         this.logger = Logger.getLogger("GuildModule");
     }
@@ -38,6 +46,16 @@ public class ModuleContext {
     public GuildPlugin getPlugin() { return plugin; }
 
     public GuildPluginAPI getApi() { return api; }
+
+    /** 主插件当前提供的 Guild API 版本。 */
+    public String getProvidedGuildApiVersion() {
+        return api.getGuildApiVersion();
+    }
+
+    /** 本模块加载时协商使用的 Guild API 版本。 */
+    public String getNegotiatedGuildApiVersion() {
+        return negotiatedGuildApiVersion;
+    }
 
     /** 公会只读查询域 API（与 {@link #getApi()} 同一实例）。 */
     public GuildQueryAPI getGuildQueryApi() { return api; }

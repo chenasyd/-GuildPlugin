@@ -9,7 +9,7 @@ import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.ConsoleLogger;
 import com.guild.core.utils.ServerUtils;
 import com.guild.sdk.GuildPluginAPI;
-import com.guild.update.UpdateManager;
+import com.guild.sdk.GuildApiVersions;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -38,11 +38,6 @@ public class ModuleManager {
 
     /** 模块上下文映射（用于卸载时自动清理注册追踪） */
     private final Map<String, ModuleContext> moduleContexts = new ConcurrentHashMap<>();
-
-    /** 核心支持的 API 版本号（运行时从插件描述读取） */
-    private String getCoreApiVersion() {
-        return plugin.getDescription().getVersion();
-    }
 
     public ModuleManager(GuildPlugin plugin) {
         this.plugin = plugin;
@@ -74,7 +69,7 @@ public class ModuleManager {
             return;
         }
 
-        // Deduplicate: for same moduleId, keep only the JAR with the newest api-version
+        // Deduplicate: for same moduleId, keep only the JAR with the newest module version
         DedupResult dedup = deduplicateModules(jarFiles);
         File[] filteredJars = dedup.filteredJars;
         List<DuplicateInfo> skipped = dedup.skippedDuplicates;
@@ -111,7 +106,7 @@ public class ModuleManager {
 
     /**
      * Pre-scan JARs to detect and resolve duplicate module IDs.
-     * For modules with the same ID, keep the one with the newest api-version (SDK version).
+     * For modules with the same ID, keep the one with the newest {@code version} field.
      *
      * @param jarFiles all JAR files found in the modules directory
      * @return deduplication result with filtered JAR list and skipped duplicate info
@@ -138,8 +133,8 @@ public class ModuleManager {
             if (existing == null) {
                 bestByModule.put(moduleId, new DescriptorEntry(jarFile, desc));
             } else {
-                // Duplicate moduleId — compare api-version, keep the newer one
-                int cmp = compareApiVersions(desc.getApiVersion(), existing.descriptor.getApiVersion());
+                // Duplicate moduleId — compare module release version
+                int cmp = compareApiVersions(desc.getVersion(), existing.descriptor.getVersion());
                 if (cmp > 0) {
                     // Current is newer → skip the old one, keep current
                     skipped.add(new DuplicateInfo(
@@ -260,8 +255,8 @@ public class ModuleManager {
         // 3. 依赖检查
         checkDependencies(descriptor);
 
-        // 4. API 版本兼容性检查
-        checkCompatibility(descriptor);
+        // 4. Guild API 版本协商
+        ModuleApiNegotiator.Result apiNegotiation = checkCompatibility(descriptor);
 
         // 4.5 Folia compatibility guard
         if (ServerUtils.isFolia() && !descriptor.isFoliaCompatible()) {
@@ -285,7 +280,8 @@ public class ModuleManager {
         GuildModule module = loader.instantiateModule(jarFile, descriptor);
 
         // 6. 创建模块上下文并启用（使用共享 API 实例）
-        ModuleContext context = new ModuleContext(plugin, descriptor, sharedApi);
+        ModuleContext context = new ModuleContext(plugin, descriptor, sharedApi,
+                apiNegotiation.effectiveApiVersion());
         moduleContexts.put(moduleId, context);
         registry.setState(moduleId, ModuleState.LOADING);
 
@@ -473,32 +469,34 @@ public class ModuleManager {
         }
     }
 
-    /** 最低兼容 API 版本 — 低于此版本的模块将被拒绝加载 */
-    private static final String MINIMUM_COMPATIBLE_API = "1.6.3";
-
-    private void checkCompatibility(ModuleDescriptor descriptor) throws ModuleLoadException {
-        String requiredApi = descriptor.getApiVersion();
-        if (requiredApi == null || requiredApi.trim().isEmpty()) {
-            ConsoleLogger.warn(lang.getCoreIndexedMessage("module.warning.no-api-version",
-                    "", descriptor.getId()));
-            return;
+    private ModuleApiNegotiator.Result checkCompatibility(ModuleDescriptor descriptor) throws ModuleLoadException {
+        ModuleApiRequirement requirement = ModuleApiRequirement.fromDescriptor(descriptor);
+        if (descriptor.getGuildApiMin() == null || descriptor.getGuildApiMin().isBlank()) {
+            ConsoleLogger.warn(lang.getCoreIndexedMessage("module.warning.no-guild-api-min", "",
+                    descriptor.getId(), GuildApiVersions.MIN_SUPPORTED));
         }
 
-        String pluginVersion = getCoreApiVersion();
-
-        // 检查模块 API 版本是否低于最低兼容版本
-        if (UpdateManager.compareVersions(requiredApi, MINIMUM_COMPATIBLE_API) < 0) {
-            throw new ModuleLoadException(
-                    lang.getCoreIndexedMessage("module.error.api-too-old", "",
-                            descriptor.getId(), requiredApi, MINIMUM_COMPATIBLE_API)
-            );
-        }
-
-        // 常规版本不匹配警告（仅提醒，不阻止加载）
-        if (!pluginVersion.equals(requiredApi)) {
-            ConsoleLogger.warn(lang.getCoreIndexedMessage("module.warning.api-version-mismatch", "",
-                    descriptor.getId(), requiredApi, pluginVersion));
-        }
+        ModuleApiNegotiator.Result result = ModuleApiNegotiator.negotiate(requirement);
+        return switch (result.status()) {
+            case COMPATIBLE -> {
+                if (!GuildApiVersions.CURRENT.equals(descriptor.getApiVersion())) {
+                    ConsoleLogger.warn(lang.getCoreIndexedMessage("module.warning.api-version-mismatch", "",
+                            descriptor.getId(), descriptor.getApiVersion(), GuildApiVersions.CURRENT));
+                }
+                ConsoleLogger.info(lang.getCoreIndexedMessage("module.info.api-negotiated", "",
+                        descriptor.getId(), result.effectiveApiVersion(), GuildApiVersions.CURRENT));
+                yield result;
+            }
+            case PLUGIN_TOO_OLD -> throw new ModuleLoadException(
+                    lang.getCoreIndexedMessage("module.error.api-plugin-too-old", "",
+                            descriptor.getId(), requirement.rawMinimum(), GuildApiVersions.CURRENT));
+            case PLUGIN_TOO_NEW_FOR_MODULE -> throw new ModuleLoadException(
+                    lang.getCoreIndexedMessage("module.error.api-module-max-exceeded", "",
+                            descriptor.getId(), requirement.rawMaximumExclusive(), GuildApiVersions.CURRENT));
+            case INVALID_REQUIREMENT -> throw new ModuleLoadException(
+                    lang.getCoreIndexedMessage("module.error.api-invalid-module", "",
+                            descriptor.getId(), requirement.rawMinimum(), GuildApiVersions.CURRENT));
+        };
     }
 
     private void checkDependents(String moduleId) throws ModuleConflictException {

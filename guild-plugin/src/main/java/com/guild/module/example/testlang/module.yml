@@ -5,6 +5,8 @@ author: "GuildPlugin Team"
 description: "Diagnostic module for testing the multi-language system"
 type: utility
 api-version: 1.6.7
+guild-api:
+  min: "1.6.3"
 main: com.guild.module.example.testlang.LanguageTestModule
 folia-compatible: true
 depends: []

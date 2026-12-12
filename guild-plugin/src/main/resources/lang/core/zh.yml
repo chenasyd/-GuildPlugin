@@ -624,7 +624,13 @@ module.error.api-too-old: "&c模块 [{0}] 的 API 版本 ({1}) 过低，此插�
 # 警告信息
 module.warning.soft-depend-missing: "&6[模块警告] 软依赖 [{0}] 未满足，模块 [{1}] 可能部分功能不可用"
 module.warning.no-api-version: "&6[模块警告] 模块 [{0}] 未声明 API 版本要求"
-module.warning.api-version-mismatch: "&e[模块警告] 模块 [{0}] 的 API 版本 ({1}) 与插件版本 ({2}) 不一致，可能导致兼容性问题！"
+module.warning.no-guild-api-min: "&6[模块警告] 模块 [{0}] 未声明 guild-api.min，将假定最低 API 为 {1}"
+module.warning.api-version-mismatch: "&e[模块警告] 模块 [{0}] 编译目标 API ({1}) 与核心 API ({2}) 不一致"
+module.info.api-negotiated: "&7[模块] [{0}] 使用 Guild API {1}（核心提供 {2}）"
+module.error.api-plugin-too-old: "&c模块 [{0}] 需要 Guild API {1}+，当前服务端仅提供 {2}，请升级 GuildPlugin。"
+module.error.api-module-max-exceeded: "&c模块 [{0}] 不支持 Guild API {2}（声明上限 {1}），请降级插件或更新模块。"
+module.error.api-invalid-module: "&c模块 [{0}] 的 guild-api 版本声明无效。"
+module.error.api-invalid-core: "&c无法确定服务端 Guild API 版本。"
 # 模块管理命令
 module.command.usage-header: "&e&l====== &6&l模块管理命令 &e&l======"
 module.command.usage-list: "&7/guildmodule list  &f- 列出所有已加载模块"

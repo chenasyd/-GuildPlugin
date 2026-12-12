@@ -53,8 +53,9 @@ public class GuildPluginAPI implements
         SdkCurrencyAPI,
         ModuleRuntimeAPI,
         ModuleHomeProtectAPI {
-    /** SDK API 版本号，与插件版本保持一致 */
-    public static final String API_VERSION = "1.6.7";
+    /** @deprecated 使用 {@link GuildApiVersions#CURRENT} */
+    @Deprecated
+    public static final String API_VERSION = GuildApiVersions.CURRENT;
 
     private final HttpClientProvider httpClient = new HttpClientProvider();
 
@@ -62,6 +63,11 @@ public class GuildPluginAPI implements
     }
 
     public GuildPluginAPI(GuildPlugin plugin) {
+    }
+
+    /** 主插件当前提供的 Guild 模块 API 版本。 */
+    public String getGuildApiVersion() {
+        return GuildApiVersions.CURRENT;
     }
 
     public CompletableFuture<GuildData> getGuildById(int id) {

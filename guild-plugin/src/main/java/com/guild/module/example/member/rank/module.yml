@@ -5,6 +5,8 @@ author: "GuildPlugin Team"
 description: "Guild member contribution ranking system - tracks and displays member contribution leaderboard"
 type: gui
 api-version: 1.6.7
+guild-api:
+  min: "1.6.3"
 main: com.guild.module.example.member.rank.MemberRankModule
 folia-compatible: true
 depends: []

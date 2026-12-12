@@ -624,7 +624,13 @@ module.error.api-too-old: "&cModule [{0}] API version ({1}) is too old. This plu
 # Warning messages
 module.warning.soft-depend-missing: "&6[Module Warning] Soft dependency [{0}] not met, module [{1}] may have partial functionality unavailable"
 module.warning.no-api-version: "&6[Module Warning] Module [{0}] did not declare API version requirement"
-module.warning.api-version-mismatch: "&e[Module Warning] Module [{0}] API version ({1}) does not match plugin version ({2}), may cause compatibility issues!"
+module.warning.no-guild-api-min: "&6[Module Warning] Module [{0}] has no guild-api.min — assuming minimum API {1}"
+module.warning.api-version-mismatch: "&e[Module Warning] Module [{0}] compile target API ({1}) differs from core API ({2})"
+module.info.api-negotiated: "&7[Module] [{0}] using Guild API {1} (core provides {2})"
+module.error.api-plugin-too-old: "&cModule [{0}] requires Guild API {1}+ but this server provides {2}. Upgrade GuildPlugin."
+module.error.api-module-max-exceeded: "&cModule [{0}] does not support Guild API {2} (declared max {1}). Use an older plugin or update the module."
+module.error.api-invalid-module: "&cModule [{0}] has invalid guild-api version declaration."
+module.error.api-invalid-core: "&cGuild API version could not be determined on the server."
 # Module Management Commands
 module.command.usage-header: "&e&l====== &6&lModule Management Commands &e&l======"
 module.command.usage-list: "&7/guildmodule list  &f- List all loaded modules"

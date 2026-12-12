@@ -84,6 +84,11 @@ public class GuildPluginAPI implements
         this.runtime = new ModuleRuntimeTools(plugin, new HttpClientProvider());
     }
 
+    /** 主插件当前提供的 Guild 模块 API 版本（与 {@code plugin.yml version} 无关）。 */
+    public String getGuildApiVersion() {
+        return com.guild.sdk.GuildApiVersions.CURRENT;
+    }
+
     // ==================== 公会查询 API ====================
 
     public CompletableFuture<GuildData> getGuildById(int id) {
