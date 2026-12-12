@@ -234,6 +234,12 @@ public class GuildPlugin extends JavaPlugin {
             
             // 启动服务（确保数据库连接在模块加载前初始化）
             startServices();
+
+            guildService.backfillMissingEconomyRowsAsync().thenAccept(count -> {
+                if (count > 0) {
+                    logger.info("[Economy] Backfilled guild_economy for " + count + " guild(s)");
+                }
+            });
             
             // 初始化货币管理器（数据库连接初始化后）
             CurrencyManager currencyManager = new CurrencyManager(this);

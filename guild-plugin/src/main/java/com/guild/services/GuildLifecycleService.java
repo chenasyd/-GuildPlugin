@@ -40,14 +40,22 @@ class GuildLifecycleService extends GuildServiceSupport {
                         // 添加会长为公会成员（避免重复查询）
                         return ctx.members.addGuildMemberDirectAsync((Integer) guildId, leaderUuid, leaderName, GuildMember.Role.LEADER)
                             .thenCompose(success -> {
-                                if (success) {
-                                    fireGuildCreate((Integer) guildId, name, leaderName);
-                                    // 记录公会创建日志
-                                    return ctx.serviceRef.logGuildActionAsync((Integer) guildId, name, leaderUuid.toString(), leaderName,
-                                        GuildLog.LogType.GUILD_CREATED, "创建公会", "公会名称: " + name + ", 标签: " + tag)
-                                        .thenApply(logSuccess -> success);
+                                if (!success) {
+                                    return CompletableFuture.completedFuture(false);
                                 }
-                                return CompletableFuture.completedFuture(success);
+                                fireGuildCreate((Integer) guildId, name, leaderName);
+                                return ctx.economy.initializeGuildEconomyForNewGuildAsync((Integer) guildId)
+                                        .thenCompose(economyOk -> {
+                                            if (!economyOk) {
+                                                ctx.logger.warning("[Economy] Failed to initialize guild_economy for guild id "
+                                                        + guildId + " — will upsert on next balance change");
+                                            }
+                                            return ctx.serviceRef.logGuildActionAsync((Integer) guildId, name,
+                                                    leaderUuid.toString(), leaderName,
+                                                    GuildLog.LogType.GUILD_CREATED, "创建公会",
+                                                    "公会名称: " + name + ", 标签: " + tag)
+                                                    .thenApply(logSuccess -> true);
+                                        });
                             });
                     }
                     return CompletableFuture.completedFuture(false);

@@ -351,6 +351,11 @@ public class GuildService extends GuildServiceSupport {
         return ctx.economy.initializeGuildEconomyAsync(guildId);
     }
 
+    /** 启动时为缺少 {@code guild_economy} 行的公会回填副表。 */
+    public CompletableFuture<Integer> backfillMissingEconomyRowsAsync() {
+        return ctx.economy.backfillMissingEconomyRowsAsync();
+    }
+
     public CompletableFuture<GuildEconomy> getGuildEconomyAsync(int guildId) {
         return ctx.economy.getGuildEconomyAsync(guildId);
     }

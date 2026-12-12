@@ -28,18 +28,62 @@ public class GuildEconomyRepository {
     }
 
     public boolean insert(int guildId) {
+        return insert(guildId, 0.0, 1, 0.0, 5000.0, 6, TimeProvider.nowString());
+    }
+
+    public boolean insert(int guildId, double balance, int level, double experience, double maxExperience,
+                          int maxMembers, String lastUpdated) {
         try {
-            String sql = "INSERT INTO guild_economy (guild_id, balance, level, experience, max_experience, max_members) "
-                    + "VALUES (?, 0.0, 1, 0.0, 5000.0, 6)";
+            String sql = "INSERT INTO guild_economy (guild_id, balance, level, experience, max_experience, max_members, "
+                    + "last_updated) VALUES (?, ?, ?, ?, ?, ?, ?)";
             try (Connection conn = databaseManager.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setInt(1, guildId);
+                stmt.setDouble(2, balance);
+                stmt.setInt(3, level);
+                stmt.setDouble(4, experience);
+                stmt.setDouble(5, maxExperience);
+                stmt.setInt(6, maxMembers);
+                stmt.setString(7, lastUpdated);
                 return stmt.executeUpdate() > 0;
             }
         } catch (SQLException e) {
             logger.severe("Error inserting guild economy: " + e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * 更新进度；无行时插入（创会漏写或存量回填前的容错）。
+     */
+    public boolean upsertProgress(int guildId, double balance, int level, double experience, double maxExperience,
+                                int maxMembers, String lastUpdated) {
+        if (update(guildId, balance, level, experience, maxExperience, maxMembers, lastUpdated)) {
+            return true;
+        }
+        return insert(guildId, balance, level, experience, maxExperience, maxMembers, lastUpdated);
+    }
+
+    public CompletableFuture<java.util.List<Integer>> findGuildIdsWithoutEconomyRowAsync() {
+        return CompletableFuture.supplyAsync(this::findGuildIdsWithoutEconomyRow);
+    }
+
+    public java.util.List<Integer> findGuildIdsWithoutEconomyRow() {
+        java.util.List<Integer> ids = new java.util.ArrayList<>();
+        try {
+            String sql = "SELECT g.id FROM guilds g LEFT JOIN guild_economy e ON g.id = e.guild_id "
+                    + "WHERE e.guild_id IS NULL";
+            try (Connection conn = databaseManager.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(sql);
+                 ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    ids.add(rs.getInt("id"));
+                }
+            }
+        } catch (SQLException e) {
+            logger.severe("Error listing guilds without economy row: " + e.getMessage());
+        }
+        return ids;
     }
 
     public CompletableFuture<GuildEconomy> findByGuildIdAsync(int guildId) {

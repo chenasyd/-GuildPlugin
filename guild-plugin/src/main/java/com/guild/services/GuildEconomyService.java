@@ -29,7 +29,7 @@ class GuildEconomyService extends GuildServiceSupport {
       * 初始化公会经济 (异步)
       */
      public CompletableFuture<Boolean> initializeGuildEconomyAsync(int guildId) {
-         return guardServiceFutureBoolean("initializeGuildEconomy", ctx.repos.economy().insertAsync(guildId));
+         return initializeGuildEconomyForNewGuildAsync(guildId);
      }
      
      /**
@@ -116,10 +116,7 @@ class GuildEconomyService extends GuildServiceSupport {
                  if (ctx.repos.guilds().updateBalance(guildId, balance, nowString())) {
                      QuietLog.system("Guild balance updated: " + guild.getName() + " (ID: " + guildId + ") new balance: " + balance);
 
-                     syncGuildEconomyProgress(guildId, balance, guild.getLevel(), guild.getMaxMembers());
-
-                     // 异步检查是否需要自动升级，不阻塞当前操作
-                     CompletableFuture.runAsync(() -> checkAndUpgradeGuildLevel(guildId, balance));
+                     reconcileAutoUpgradeAndEconomy(guildId, balance);
 
                      // 记录资金变更日志
                      double oldBalance = guild.getBalance();
@@ -146,7 +143,8 @@ class GuildEconomyService extends GuildServiceSupport {
      * 更新公会等级 (异步)
      */
     public CompletableFuture<Boolean> updateGuildLevelAsync(int guildId, int level) {
-        return guardServiceFutureBoolean("updateGuildLevel", CompletableFuture.supplyAsync(() -> ctx.repos.guilds().updateLevel(guildId, level)));
+        return guardServiceFutureBoolean("updateGuildLevel", ctx.serviceRef.getGuildByIdAsync(guildId)
+                .thenApply(guild -> guild != null && applyGuildLevel(guild, level, false)));
     }
     
     /**
@@ -210,57 +208,107 @@ class GuildEconomyService extends GuildServiceSupport {
     }
 
     /**
-     * 检查并自动升级公会等级（支持一次存入跨越多级；阈值读 config.yml guild.levels）
+     * 新创会初始化 {@code guild_economy} 行（与 {@code guilds} 默认等级一致）。
      */
-    private void checkAndUpgradeGuildLevel(int guildId, double currentBalance) {
-        guardServiceFutureNullable("checkAndUpgradeGuildLevel", ctx.serviceRef.getGuildByIdAsync(guildId).thenAccept(guild -> {
-            if (guild == null) {
-                return;
-            }
+    CompletableFuture<Boolean> initializeGuildEconomyForNewGuildAsync(int guildId) {
+        return guardServiceFutureBoolean("initializeGuildEconomyForNewGuild",
+                ctx.serviceRef.getGuildByIdAsync(guildId).thenApply(guild -> {
+                    if (guild == null) {
+                        return false;
+                    }
+                    return insertEconomyRowFromGuild(guild);
+                }));
+    }
 
-            int currentLevel = guild.getLevel();
-            int maxLevel = ctx.plugin.getMaxGuildLevel();
-            int newLevel = GuildLevelUpgradePlanner.resolveTargetLevel(
-                    currentLevel,
-                    currentBalance,
-                    maxLevel,
-                    lvl -> ctx.plugin.getRequirementForNextLevel(lvl));
+    /**
+     * 为缺少副表行的存量公会回填（启动时一次）。
+     */
+    CompletableFuture<Integer> backfillMissingEconomyRowsAsync() {
+        return guardServiceFuture("backfillMissingEconomyRows",
+                ctx.repos.economy().findGuildIdsWithoutEconomyRowAsync().thenApply(ids -> {
+                    int n = 0;
+                    for (int guildId : ids) {
+                        Guild guild = ctx.repos.guilds().findById(guildId);
+                        if (guild != null && insertEconomyRowFromGuild(guild)) {
+                            n++;
+                        }
+                    }
+                    return n;
+                }), 0);
+    }
 
-            if (newLevel <= currentLevel) {
-                return;
-            }
+    private boolean insertEconomyRowFromGuild(Guild guild) {
+        int level = Math.max(1, guild.getLevel());
+        int maxMembers = guild.getMaxMembers() > 0 ? guild.getMaxMembers() : getMaxMembersForLevel(level);
+        double balance = guild.getBalance();
+        double maxExp = ctx.plugin.getRequirementForNextLevel(level);
+        if (maxExp <= 0) {
+            maxExp = balance;
+        }
+        return ctx.repos.economy().insert(
+                guild.getId(), balance, level, balance, maxExp, maxMembers, nowString());
+    }
 
-            int newMaxMembers = getMaxMembersForLevel(newLevel);
-            int cappedMaxMembers = Math.min(newMaxMembers, getGlobalMaxMembers());
-            int fromLevel = currentLevel;
+    /**
+     * 余额变更后：计算可升等级 → 更新 {@code guilds} → 一次 upsert {@code guild_economy}。
+     */
+    private void reconcileAutoUpgradeAndEconomy(int guildId, double currentBalance) {
+        Guild guild = ctx.repos.guilds().findById(guildId);
+        if (guild == null) {
+            return;
+        }
+        int currentLevel = guild.getLevel();
+        int newLevel = GuildLevelUpgradePlanner.resolveTargetLevel(
+                currentLevel,
+                currentBalance,
+                ctx.plugin.getMaxGuildLevel(),
+                lvl -> ctx.plugin.getRequirementForNextLevel(lvl));
 
-            CompletableFuture.supplyAsync(() -> {
-                if (!ctx.repos.guilds().updateLevelMaxMembersAndPeak(guildId, newLevel, cappedMaxMembers, nowString())) {
-                    return false;
-                }
+        int effectiveLevel = currentLevel;
+        int effectiveMaxMembers = guild.getMaxMembers();
 
-                syncGuildEconomyProgress(guildId, currentBalance, newLevel, cappedMaxMembers);
+        if (newLevel > currentLevel) {
+            int cappedMaxMembers = Math.min(getMaxMembersForLevel(newLevel), getGlobalMaxMembers());
+            if (ctx.repos.guilds().updateLevelMaxMembersAndPeak(guildId, newLevel, cappedMaxMembers, nowString())) {
+                effectiveLevel = newLevel;
+                effectiveMaxMembers = cappedMaxMembers;
                 invalidateGuildMemberCaches(guildId);
-
                 QuietLog.system("Guild auto-upgraded: " + guild.getName() + " (ID: " + guildId + ") level "
-                        + fromLevel + " -> " + newLevel);
-
+                        + currentLevel + " -> " + newLevel);
                 ctx.serviceRef.logGuildActionAsync(guildId, guild.getName(), "SYSTEM", "系统",
                         GuildLog.LogType.GUILD_LEVEL_UP, "公会升级",
                         "新等级: " + newLevel + ", 新最大成员数: " + cappedMaxMembers);
-
                 notifyGuildMembersOfUpgrade(guildId, newLevel, cappedMaxMembers);
-                return true;
-            });
-        }));
+            }
+        }
+
+        upsertGuildEconomyProgress(guildId, currentBalance, effectiveLevel, effectiveMaxMembers);
+    }
+
+    /**
+     * 管理员/API 设置等级：同步 max_members、peak_level 与 {@code guild_economy}。
+     */
+    private boolean applyGuildLevel(Guild guild, int requestedLevel, boolean notifyMembers) {
+        int guildId = guild.getId();
+        int maxLevel = ctx.plugin.getMaxGuildLevel();
+        int targetLevel = Math.max(1, Math.min(requestedLevel, maxLevel));
+        int cappedMaxMembers = Math.min(getMaxMembersForLevel(targetLevel), getGlobalMaxMembers());
+        if (!ctx.repos.guilds().updateLevelMaxMembersAndPeak(guildId, targetLevel, cappedMaxMembers, nowString())) {
+            return false;
+        }
+        invalidateGuildMemberCaches(guildId);
+        upsertGuildEconomyProgress(guildId, guild.getBalance(), targetLevel, cappedMaxMembers);
+        if (notifyMembers) {
+            notifyGuildMembersOfUpgrade(guildId, targetLevel, cappedMaxMembers);
+        }
+        return true;
     }
 
     /** 与 {@code guilds} 表对齐公会经济副表（余额、等级、升级进度）。 */
-    private void syncGuildEconomyProgress(int guildId, double balance, int level, int maxMembers) {
+    private void upsertGuildEconomyProgress(int guildId, double balance, int level, int maxMembers) {
         double nextRequirement = ctx.plugin.getRequirementForNextLevel(level);
         double maxExperience = nextRequirement > 0 ? nextRequirement : balance;
-        String updatedAt = nowString();
-        ctx.repos.economy().updateAsync(guildId, balance, level, balance, maxExperience, maxMembers, updatedAt);
+        ctx.repos.economy().upsertProgress(guildId, balance, level, balance, maxExperience, maxMembers, nowString());
     }
 
     private void invalidateGuildMemberCaches(int guildId) {
