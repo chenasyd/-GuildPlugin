@@ -1,6 +1,7 @@
 package com.guild.core.gui;
 
 import com.guild.GuildPlugin;
+import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.gui.imago.GuiImageLayoutApplier;
 import com.guild.core.gui.imago.ImagoGuiIntegration;
@@ -103,9 +104,39 @@ public class GUIManager implements Listener {
      */
     public void initialize() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        BedrockFormSender.setDeferredSendListener(this::onDeferredBedrockFormSend);
         if (isDebugEnabled()) {
             logger.info("GUI manager initialized");
         }
+    }
+
+    private void onDeferredBedrockFormSend(UUID playerId, boolean success) {
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline()) {
+            sessions.takeBedrockOpenAwaitingSend(playerId);
+            return;
+        }
+        GUI gui = sessions.takeBedrockOpenAwaitingSend(player);
+        if (gui == null) {
+            return;
+        }
+        if (success) {
+            sessions.trackBedrockForm(player, gui);
+            if (plugin.getFileLogger() != null) {
+                plugin.getFileLogger().logGui(player.getName(),
+                        "Opened " + gui.getGuiType() + " (Bedrock Form, deferred)");
+            }
+            if (isDebugEnabled()) {
+                logger.info("Player " + player.getName() + " opened Bedrock form (deferred): "
+                        + gui.getClass().getSimpleName());
+            }
+            return;
+        }
+        if (isDebugEnabled()) {
+            logger.warning("Deferred Bedrock form failed for " + player.getName()
+                    + " — falling back to chest GUI (" + gui.getClass().getSimpleName() + ")");
+        }
+        openChestGui(player, gui);
     }
 
     /**
@@ -121,8 +152,10 @@ public class GUIManager implements Listener {
             closeGUI(player);
 
             if (PlayerConnectionService.isBedrockPlayer(player)) {
+                sessions.holdBedrockOpenUntilSend(player, gui);
                 boolean sent = gui.openBedrockForm(player);
                 if (sent) {
+                    sessions.takeBedrockOpenAwaitingSend(player);
                     sessions.trackBedrockForm(player, gui);
                     if (plugin.getFileLogger() != null) {
                         plugin.getFileLogger().logGui(player.getName(),
@@ -134,6 +167,13 @@ public class GUIManager implements Listener {
                     }
                     return;
                 }
+                if (sessions.isAwaitingBedrockSend(player)) {
+                    if (isDebugEnabled()) {
+                        logger.fine("Bedrock form send scheduled (deferred) for " + player.getName());
+                    }
+                    return;
+                }
+                sessions.takeBedrockOpenAwaitingSend(player);
                 if (isDebugEnabled()) {
                     logger.warning("Bedrock form send failed for " + player.getName()
                             + " — falling back to chest GUI (" + gui.getClass().getSimpleName() + ")");
@@ -153,24 +193,22 @@ public class GUIManager implements Listener {
                 }
             }
 
-            Inventory inventory = imagoIntegration.createInventory(player, gui, isDebugEnabled());
-
-            gui.setupInventory(inventory);
-
-            player.openInventory(inventory);
-
-            sessions.track(player, gui);
-
-            if (plugin.getFileLogger() != null) {
-                plugin.getFileLogger().logGui(player.getName(),
-                        "Opened " + gui.getGuiType());
-            }
-
-            if (isDebugEnabled()) {
-                logger.info("Player " + player.getName() + " opened GUI: " + gui.getClass().getSimpleName());
-            }
+            openChestGui(player, gui);
         } catch (Exception e) {
             logger.log(Level.SEVERE, "Error opening GUI", e);
+        }
+    }
+
+    private void openChestGui(Player player, GUI gui) {
+        Inventory inventory = imagoIntegration.createInventory(player, gui, isDebugEnabled());
+        gui.setupInventory(inventory);
+        player.openInventory(inventory);
+        sessions.track(player, gui);
+        if (plugin.getFileLogger() != null) {
+            plugin.getFileLogger().logGui(player.getName(), "Opened " + gui.getGuiType());
+        }
+        if (isDebugEnabled()) {
+            logger.info("Player " + player.getName() + " opened GUI: " + gui.getClass().getSimpleName());
         }
     }
 

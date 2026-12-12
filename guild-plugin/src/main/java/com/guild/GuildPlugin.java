@@ -212,6 +212,7 @@ public class GuildPlugin extends JavaPlugin {
             try {
                 // 初始化基岩版表单发送器（通过 Geyser API 反射）
                 BedrockFormSender.initialize(logger);
+                BedrockFormSender.setBedrockTestCommandRegistrar(this::registerBedrockFormTestCommand);
                 BedrockFormSender.registerGeyserEnableHook(this);
             } catch (Throwable e) {
                 logger.warning("[Init] BedrockFormSender initialization failed (Bedrock forms unavailable): " + e.getMessage());
@@ -439,12 +440,22 @@ public class GuildPlugin extends JavaPlugin {
             getCommand("guildwar").setTabCompleter(guildWarCommand);
         }
 
-        // 仅在 Geyser/Cumulus 可用时注册基岩表单测试指令（避免 NoClassDefFoundError）
-        if (BedrockFormSender.isAvailable()) {
-            BedrockFormTestCommand bedrockFormTestCommand = new BedrockFormTestCommand(this);
-            getCommand("bformtest").setExecutor(bedrockFormTestCommand);
-            getCommand("bformtest").setTabCompleter(bedrockFormTestCommand);
+        registerBedrockFormTestCommand();
+    }
+
+    private boolean bedrockFormTestCommandRegistered;
+
+    private void registerBedrockFormTestCommand() {
+        if (bedrockFormTestCommandRegistered || getCommand("bformtest") == null) {
+            return;
         }
+        if (!BedrockFormSender.isAvailable()) {
+            return;
+        }
+        bedrockFormTestCommandRegistered = true;
+        BedrockFormTestCommand bedrockFormTestCommand = new BedrockFormTestCommand(this);
+        getCommand("bformtest").setExecutor(bedrockFormTestCommand);
+        getCommand("bformtest").setTabCompleter(bedrockFormTestCommand);
     }
     
     private void registerListeners() {

@@ -19,6 +19,8 @@ public final class GuiSessionManager {
     private final Map<UUID, GUI> openGuis = new HashMap<>();
     /** 仅用 Cumulus 表单、未打开箱子界面 — 忽略玩家背包开关触发的 InventoryCloseEvent */
     private final Set<UUID> bedrockFormSessions = ConcurrentHashMap.newKeySet();
+    /** 延迟发送表单时暂存 GUI，成功后再 {@link #trackBedrockForm} */
+    private final Map<UUID, GUI> bedrockOpenAwaitingSend = new ConcurrentHashMap<>();
 
     public void track(Player player, GUI gui) {
         if (player == null || gui == null) {
@@ -32,6 +34,28 @@ public final class GuiSessionManager {
         if (player != null) {
             bedrockFormSessions.add(player.getUniqueId());
         }
+    }
+
+    public void holdBedrockOpenUntilSend(Player player, GUI gui) {
+        if (player != null && gui != null) {
+            bedrockOpenAwaitingSend.put(player.getUniqueId(), gui);
+        }
+    }
+
+    public boolean isAwaitingBedrockSend(Player player) {
+        return player != null && bedrockOpenAwaitingSend.containsKey(player.getUniqueId());
+    }
+
+    public GUI takeBedrockOpenAwaitingSend(Player player) {
+        return player == null ? null : takeBedrockOpenAwaitingSend(player.getUniqueId());
+    }
+
+    public GUI takeBedrockOpenAwaitingSend(UUID playerId) {
+        return playerId == null ? null : bedrockOpenAwaitingSend.remove(playerId);
+    }
+
+    public GUI peekBedrockOpenAwaitingSend(UUID playerId) {
+        return playerId == null ? null : bedrockOpenAwaitingSend.get(playerId);
     }
 
     public boolean isBedrockFormSession(Player player) {
@@ -81,5 +105,6 @@ public final class GuiSessionManager {
     public void clear() {
         openGuis.clear();
         bedrockFormSessions.clear();
+        bedrockOpenAwaitingSend.clear();
     }
 }

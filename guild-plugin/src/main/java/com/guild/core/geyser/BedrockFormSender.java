@@ -42,7 +42,6 @@ public final class BedrockFormSender {
 
     private static Object localApiInstance;
     private static Method connectionByUuidMethod;
-    private static ClassLoader localGeyserClassLoader;
     private static boolean localGeyserReady;
     private static volatile boolean delayedInitScheduled;
     private static volatile boolean floodgateChannelsRegistered;
@@ -54,7 +53,30 @@ public final class BedrockFormSender {
     private static final ConcurrentHashMap<Integer, String> floodgateFormKeys = new ConcurrentHashMap<>();
     private static final AtomicInteger floodgateIdSequence = new AtomicInteger(1);
 
+    /** 实体线程上延迟发送完成后回调（由 GUIManager 注册）。 */
+    public interface DeferredSendListener {
+        void onDeferredSendResult(UUID playerId, boolean success);
+    }
+
+    private static volatile DeferredSendListener deferredSendListener;
+    private static volatile Runnable bedrockTestCommandRegistrar;
+
     private BedrockFormSender() {}
+
+    public static void setDeferredSendListener(DeferredSendListener listener) {
+        deferredSendListener = listener;
+    }
+
+    /** GuildPlugin 在 onEnable 注册一次；Geyser 晚加载时由 {@link #initLocalGeyser()} 补挂。 */
+    public static void setBedrockTestCommandRegistrar(Runnable registrar) {
+        bedrockTestCommandRegistrar = registrar;
+    }
+
+    private static void ensureBedrockTestCommandRegistered() {
+        if (localGeyserReady && bedrockTestCommandRegistrar != null) {
+            bedrockTestCommandRegistrar.run();
+        }
+    }
 
     public static void initialize(Logger pluginLogger) {
         logger = pluginLogger;
@@ -131,7 +153,6 @@ public final class BedrockFormSender {
             }
 
             localApiInstance = api;
-            localGeyserClassLoader = geyserLoader;
             try {
                 connectionByUuidMethod = api.getClass().getMethod("connectionByUuid", UUID.class);
             } catch (NoSuchMethodException e) {
@@ -153,6 +174,7 @@ public final class BedrockFormSender {
                             + "(bridge missing from JAR? rebuild with mvn package).");
                 }
             }
+            ensureBedrockTestCommandRegistered();
         } catch (ClassNotFoundException e) {
             if (logger != null) {
                 logger.info("[BedrockForm] Geyser API not on classpath of " + GEYSER_PLUGIN_NAME + ".");
@@ -281,19 +303,14 @@ public final class BedrockFormSender {
             return dispatchTransports(uuid, formId, json, typeOrdinal);
         }
 
-        // 实体线程：关箱后延迟 2 tick 再发（与 Geyser FormCache 一致）；不可在本线程 await，否则会死锁
-        if (CompatibleScheduler.isEntityThread(online)) {
-            CompatibleScheduler.runTaskLater(plugin, online, () -> {
-                if (!dispatchTransports(uuid, formId, json, typeOrdinal)) {
-                    cleanupPending(formId);
-                    if (logger != null) {
-                        logger.warning("[BedrockForm] Deferred local send failed for " + uuid);
-                    }
-                }
-            }, LOCAL_SEND_DELAY_TICKS);
-            return true;
-        }
+        return scheduleDelayedDispatch(plugin, online, uuid, formId, json, typeOrdinal);
+    }
 
+    /**
+     * 关箱后延迟发送；实体线程不能 await，结果通过 {@link DeferredSendListener} 通知。
+     */
+    private static boolean scheduleDelayedDispatch(GuildPlugin plugin, Player online, UUID uuid,
+                                                   String formId, String json, int typeOrdinal) {
         AtomicBoolean ok = new AtomicBoolean(false);
         CountDownLatch latch = new CountDownLatch(1);
         CompatibleScheduler.runTaskLater(plugin, online, () -> {
@@ -303,6 +320,29 @@ public final class BedrockFormSender {
                 latch.countDown();
             }
         }, LOCAL_SEND_DELAY_TICKS);
+
+        if (CompatibleScheduler.isEntityThread(online)) {
+            CompatibleScheduler.runTaskAsync(plugin, () -> {
+                boolean success = false;
+                try {
+                    success = latch.await(8, TimeUnit.SECONDS) && ok.get();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                if (!success) {
+                    cleanupPending(formId);
+                }
+                DeferredSendListener listener = deferredSendListener;
+                if (listener != null) {
+                    boolean result = success;
+                    CompatibleScheduler.runTask(plugin, online, () -> listener.onDeferredSendResult(uuid, result));
+                } else if (!success && logger != null) {
+                    logger.warning("[BedrockForm] Deferred local send failed for " + uuid);
+                }
+            });
+            return false;
+        }
+
         try {
             if (!latch.await(8, TimeUnit.SECONDS)) {
                 cleanupPending(formId);
@@ -361,22 +401,37 @@ public final class BedrockFormSender {
         if (form == null) {
             return;
         }
-        try {
-            String data = responseData != null ? responseData : "";
-            FormDefinitions.instance().definitionFor(form).handleFormResponse(form, data);
-        } catch (Exception e) {
-            if (logger != null) {
-                logger.warning("[BedrockForm] Response handling failed: " + e.getMessage());
+        Runnable finishSession = () -> {
+            if (owner == null) {
+                return;
             }
-        } finally {
-            if (owner != null) {
-                Player player = Bukkit.getPlayer(owner);
-                GuildPlugin plugin = GuildPlugin.getInstance();
-                if (player != null && plugin != null && plugin.getGuiManager() != null) {
-                    plugin.getGuiManager().endBedrockFormSession(player);
+            Player player = Bukkit.getPlayer(owner);
+            GuildPlugin plugin = GuildPlugin.getInstance();
+            if (player != null && plugin != null && plugin.getGuiManager() != null) {
+                plugin.getGuiManager().endBedrockFormSession(player);
+            }
+        };
+        Runnable handle = () -> {
+            try {
+                String data = responseData != null ? responseData : "";
+                FormDefinitions.instance().definitionFor(form).handleFormResponse(form, data);
+            } catch (Exception e) {
+                if (logger != null) {
+                    logger.warning("[BedrockForm] Response handling failed: " + e.getMessage());
                 }
+            } finally {
+                finishSession.run();
+            }
+        };
+        if (owner != null) {
+            Player player = Bukkit.getPlayer(owner);
+            GuildPlugin plugin = GuildPlugin.getInstance();
+            if (player != null && plugin != null) {
+                CompatibleScheduler.runTask(plugin, player, handle);
+                return;
             }
         }
+        handle.run();
     }
 
     public static void shutdown() {
@@ -397,8 +452,8 @@ public final class BedrockFormSender {
         delayedInitScheduled = false;
         localApiInstance = null;
         connectionByUuidMethod = null;
-        localGeyserClassLoader = null;
         floodgateChannelsRegistered = false;
+        deferredSendListener = null;
     }
 
     private static boolean sendViaGeyserBridge(UUID uuid, String formId, String json, int typeOrdinal) {

@@ -225,7 +225,7 @@
                 <executions>
                     <execution>
                         <id>sync-geyser-bridge-into-classes</id>
-                        <phase>prepare-package</phase>
+                        <phase>process-classes</phase>
                         <goals>
                             <goal>run</goal>
                         </goals>
@@ -234,6 +234,9 @@
                                 <copy todir="${project.build.outputDirectory}/geyser-bridge" failonerror="true">
                                     <fileset dir="${project.build.directory}/geyser-bridge-classes" includes="**/*.class"/>
                                 </copy>
+                                <copy file="${project.build.directory}/geyser-bridge-classes/com/guild/geyser/bridge/GeyserFormBridge.class"
+                                      tofile="${project.build.outputDirectory}/com/guild/core/geyser/geyser-form-bridge.bin"
+                                      failonerror="true" overwrite="true"/>
                             </target>
                         </configuration>
                     </execution>
