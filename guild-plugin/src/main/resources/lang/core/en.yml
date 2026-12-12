@@ -1091,5 +1091,13 @@ telemetry.already-accepted: "&aTelemetry is already enabled for this server."
 telemetry.already-declined: "&7Telemetry is already declined for this server."
 telemetry.reset: "&eTelemetry consent cleared. An operator will be prompted again on join."
 
+# ============ Operator capabilities (outbound integrations gate) ============
+operator-capabilities.command-blocked: "&cThis command uses external integrations. Set &foperator-capabilities.enabled: true &cin config.yml and read the console responsibility disclaimer on reload."
+operator-capabilities.console-line-1: "&6[GuildPlugin] operator-capabilities.enabled is TRUE."
+operator-capabilities.console-line-2: "&eAllows: remote version checks, /guildadmin update, /guildmodule cloud, telemetry prompt (if telemetry.enabled)."
+operator-capabilities.console-line-3: "&eYou (server owner) must inform players where required, comply with applicable law, and respect GitHub/Modrinth/bStats terms."
+operator-capabilities.console-line-4: "&ePlugin authors are not liable for how outbound features are used on this server."
+operator-capabilities.console-line-5: "&7Set operator-capabilities.enabled: false to disable these integrations again."
+
 admin.update.fork-manual-hint: "&e[GuildPlugin] Non-official build detected — compare versions carefully; automatic update checks are skipped for forks."
 admin.update.fork-download-caution: "&c[GuildPlugin] Third-party build: official JARs may not match your fork. Back up before replacing."

@@ -331,12 +331,13 @@ The `v` prefix (e.g. `v1.6.5`) is optional and automatically recognized — both
 
 The update checker queries both GitHub and Modrinth simultaneously. If the local version does not match the official format (`x.x.x` or `x.x.x-snapshot.N`) and `update-check.skip-automatic-for-forks` is `true` (default), **automatic** remote checks are skipped and a console hint is logged; operators can still run `/guildadmin update` manually.
 
-## Telemetry & update check (`config.yml`)
+## Operator capabilities (`config.yml`)
 
 | Section | Purpose |
 |---------|---------|
-| `telemetry.enabled` | When `true`, operators see a one-time bStats opt-in prompt on join. Metrics upload only after **Allow**. Commands: `/guild telemetry accept\|decline\|reset`. |
-| `update-check.*` | Startup/periodic GitHub + Modrinth checks. Fork suffixes (e.g. `1.6.4-yourname.1`) skip automatic checks when `skip-automatic-for-forks: true`. |
+| `operator-capabilities.enabled` | **Default `false`.** Master gate for outbound integrations: blocks `/guildadmin update`, `/guildmodule cloud`, automatic `update-check`, and telemetry prompts until enabled. Setting `true` + reload prints a **responsibility disclaimer** to console (server owner assumes compliance / third-party ToS). |
+| `telemetry.enabled` | Effective only when the master gate is `true`; bStats opt-in prompt; upload after **Allow**. `/guild telemetry accept\|decline\|reset`. |
+| `update-check.*` | Effective only when the master gate is `true`; startup/periodic GitHub + Modrinth checks; fork rules via `skip-automatic-for-forks`. |
 
 ## Links
 

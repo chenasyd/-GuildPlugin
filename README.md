@@ -212,7 +212,7 @@ The `v` prefix is optional and auto-recognized (`v1.6.5` = `1.6.5`). Third-party
 
 ## Telemetry (bStats)
 
-Anonymous server metrics use [bStats](https://bstats.org). Set `telemetry.enabled: true` in `config.yml` to show a one-time operator prompt; data is sent only after an operator clicks **Allow** (stored in `telemetry-consent.yml`). Use `/guild telemetry accept`, `decline`, or `reset`.
+Outbound integrations (version checks, cloud module catalog, bStats) require `operator-capabilities.enabled: true` in `config.yml` (default **false**; console prints a responsibility disclaimer when you enable it). Anonymous metrics use [bStats](https://bstats.org): also set `telemetry.enabled: true`, then operators get a one-time prompt; data is sent only after **Allow** (`telemetry-consent.yml`). Use `/guild telemetry accept`, `decline`, or `reset`.
 
 ## Links
 

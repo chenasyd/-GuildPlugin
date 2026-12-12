@@ -1,5 +1,6 @@
 package com.guild.commands.handler.admin;
 
+import com.guild.core.config.OperatorCapabilitiesGate;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
 import com.guild.update.ManualDownloadMessages;
@@ -10,6 +11,9 @@ public class GuildAdminUpdateHandler implements GuildAdminSubCommandHandler {
 
     @Override
     public void handle(GuildAdminCommandContext ctx, CommandSender sender, String[] args) {
+        if (!OperatorCapabilitiesGate.allowCommand(ctx.plugin(), ctx.languageManager(), sender)) {
+            return;
+        }
         UpdateManager updateManager = ctx.plugin().getUpdateManager();
 
         boolean nonOfficial = ctx.plugin().getUpdateChecker() != null

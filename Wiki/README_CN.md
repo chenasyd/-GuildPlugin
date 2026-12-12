@@ -313,12 +313,13 @@ mvn clean package -pl guild-plugin -Pbuild-announcement-module
 
 模块 GUI 支持图像模式（ImagoCore 绑定）、基岩版表单（Cumulus 提供方），以及服主通过 `gui-config.yml` 自定义物品/文本/标志。
 
-## 遥测与更新检查（config.yml）
+## 运营方能力与对外集成（config.yml）
 
 | 配置段 | 说明 |
 |--------|------|
-| `telemetry.enabled` | 为 `true` 时，OP 首次进服可看到 bStats 匿名统计**同意**提示；仅点「允许」后才会上报。可用 `/guild telemetry accept\|decline\|reset`。 |
-| `update-check.*` | 控制启动/周期联网检查（GitHub + Modrinth）。`skip-automatic-for-forks: true` 时，二开版本号（如 `1.6.4-yourname.1`）仅控制台提示，不自动联网；`/guildadmin update` 手动检查仍可用。 |
+| `operator-capabilities.enabled` | **默认 `false`**。总开关：关闭时禁用 `/guildadmin update`、`/guildmodule cloud`、自动 `update-check` 联网与遥测询问。设为 `true` 并重载后，控制台会打印**责任边界声明**（服主自行承担合规与第三方条款义务）。 |
+| `telemetry.enabled` | 在总开关为 `true` 时生效；OP 进服 bStats **同意**提示；仅「允许」后上报。`/guild telemetry accept\|decline\|reset`。 |
+| `update-check.*` | 在总开关为 `true` 时生效；启动/周期 GitHub + Modrinth 检查。二开版本可配合 `skip-automatic-for-forks`；手动检查见 `/guildadmin update`（亦需总开关）。 |
 
 ## 版本号命名规则
 

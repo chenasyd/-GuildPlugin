@@ -1091,5 +1091,13 @@ telemetry.already-accepted: "&a本服务器已开启遥测。"
 telemetry.already-declined: "&7本服务器已拒绝遥测。"
 telemetry.reset: "&e已清除遥测同意记录，OP 再次进服时会重新询问。"
 
+# ============ 运营方能力（对外集成总开关） ============
+operator-capabilities.command-blocked: "&c此命令会访问外部服务。请在 config.yml 将 &foperator-capabilities.enabled &c设为 &atrue&c，并在重载后阅读控制台责任声明。"
+operator-capabilities.console-line-1: "&6[GuildPlugin] 已启用 operator-capabilities.enabled。"
+operator-capabilities.console-line-2: "&e将允许：联网版本检查、/guildadmin update、/guildmodule cloud、遥测询问（另需 telemetry.enabled）。"
+operator-capabilities.console-line-3: "&e你（服主）须在法律要求的范围内告知玩家，并遵守 GitHub / Modrinth / bStats 等第三方条款。"
+operator-capabilities.console-line-4: "&e因本服启用对外集成而产生的合规与数据责任由服主承担，插件作者不对你的使用方式负责。"
+operator-capabilities.console-line-5: "&7将 operator-capabilities.enabled 设为 false 可再次关闭上述集成。"
+
 admin.update.fork-manual-hint: "&e[GuildPlugin] 检测到非官方/二改版本，请谨慎对比版本；二改构建不会自动联网检查更新。"
 admin.update.fork-download-caution: "&c[GuildPlugin] 当前为二改/非官方构建，官方 JAR 可能不兼容你的修改，替换前请备份。"

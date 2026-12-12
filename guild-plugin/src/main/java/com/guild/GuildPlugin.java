@@ -91,6 +91,8 @@ public class GuildPlugin extends JavaPlugin {
     private UpdateChecker updateChecker;
     private PluginFileLogger fileLogger;
     private com.guild.module.cloud.CloudModuleRepository cloudModuleRepository;
+    private com.guild.core.config.OperatorCapabilitiesSettings operatorCapabilitiesSettings =
+            com.guild.core.config.OperatorCapabilitiesSettings.defaults();
     private com.guild.core.cache.GuildPlayerDataCache guildPlayerDataCache;
     private GuildHomeProtectListener guildHomeProtectListener;
     private final GuildLevelPolicy guildLevelPolicy = new GuildLevelPolicy();
@@ -130,6 +132,7 @@ public class GuildPlugin extends JavaPlugin {
             // 初始化配置管理器
             configManager = new ConfigManager(this);
             serviceContainer.register(ConfigManager.class, configManager);
+            reloadOperatorCapabilitiesSettings();
 
             // 初始化文件日志管理器（创建 logs/ 目录，按日分割日志文件）
             fileLogger = new PluginFileLogger(getDataFolder(), getLogger());
@@ -635,6 +638,19 @@ public class GuildPlugin extends JavaPlugin {
         return guildLevelPolicy;
     }
 
+    public com.guild.core.config.OperatorCapabilitiesSettings getOperatorCapabilitiesSettings() {
+        return operatorCapabilitiesSettings;
+    }
+
+    private void reloadOperatorCapabilitiesSettings() {
+        var cfg = getConfigManager() != null ? getConfigManager().getMainConfig() : getConfig();
+        boolean wasEnabled = operatorCapabilitiesSettings.isEnabled();
+        operatorCapabilitiesSettings = com.guild.core.config.OperatorCapabilitiesSettings.from(cfg);
+        if (operatorCapabilitiesSettings.isEnabled() && !wasEnabled) {
+            com.guild.core.config.OperatorCapabilitiesGate.logEnabledDisclaimer(this);
+        }
+    }
+
     /**
      * 完善热重载：刷新 ConfigManager、同步 Bukkit getConfig、并通知各运行时服务。
      * <p>不重连数据库 / Bungee；语言文件由调用方异步重载。
@@ -643,6 +659,7 @@ public class GuildPlugin extends JavaPlugin {
         if (configManager != null) {
             configManager.reloadAllConfigs();
         }
+        reloadOperatorCapabilitiesSettings();
         // 同步 Bukkit 配置快照，避免遗留 plugin.getConfig() 调用读到启动时缓存
         try {
             reloadConfig();

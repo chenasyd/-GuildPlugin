@@ -4,7 +4,7 @@
 
 GuildPlugin is a Minecraft guild system plugin providing complete guild management, modular extensions, and rich API support.
 
-**Privacy & updates (`config.yml`)**: bStats telemetry is **opt-in** (`telemetry.enabled` + operator consent via `/guild telemetry …`). Remote version checks use `update-check.*` (GitHub + Modrinth); fork version suffixes skip automatic checks by default.
+**Privacy & updates (`config.yml`)**: Outbound features are **off by default** (`operator-capabilities.enabled: false`). Enable only after reading the console disclaimer. Then: bStats opt-in (`telemetry.enabled` + consent), `update-check.*`, `/guildadmin update`, `/guildmodule cloud` (manual download links only).
 
 ## Quick Start
 

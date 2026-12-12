@@ -35,6 +35,10 @@ public class UpdateChecker {
      */
     public void start() {
         settings = loadSettings();
+        if (plugin instanceof GuildPlugin guild && !guild.getOperatorCapabilitiesSettings().isEnabled()) {
+            logger.info("[UpdateChecker] Skipped: operator-capabilities.enabled is false.");
+            return;
+        }
         if (!settings.isEnabled()) {
             logger.info("[UpdateChecker] Automatic update checks are disabled (update-check.enabled: false).");
             return;

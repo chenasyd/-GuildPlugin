@@ -362,9 +362,15 @@ guild-activity:
   # Minutes online in a day to count as one active day this week
   daily-active-minutes: 5
 
-# Anonymous usage statistics (bStats). Disabled by default until an operator allows it in chat.
+# Operator / outbound integrations (default OFF). When enabled: true, the server console prints a
+# responsibility disclaimer on reload. Gates /guildadmin update, /guildmodule cloud, automatic
+# update-check, and telemetry opt-in (still requires telemetry.enabled + OP consent).
+operator-capabilities:
+  enabled: false
+
+# Anonymous usage statistics (bStats). Requires operator-capabilities.enabled and OP chat consent.
 telemetry:
-  enabled: true
+  enabled: false
   # Register at https://bstats.org — only used after OP consent when enabled above
   bstats-plugin-id: 31803
 

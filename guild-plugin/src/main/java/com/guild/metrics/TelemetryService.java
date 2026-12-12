@@ -1,6 +1,7 @@
 package com.guild.metrics;
 
 import com.guild.GuildPlugin;
+import com.guild.core.config.OperatorCapabilitiesGate;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
@@ -57,6 +58,9 @@ public final class TelemetryService implements Listener {
     }
 
     public boolean isFeatureEnabledInConfig() {
+        if (!OperatorCapabilitiesGate.isEnabled(plugin)) {
+            return false;
+        }
         return plugin.getConfigManager().getMainConfig().getBoolean(CFG_ENABLED, false);
     }
 

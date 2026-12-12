@@ -6,6 +6,7 @@ import com.guild.core.module.ModuleDescriptor;
 import com.guild.core.module.ModuleManager;
 import com.guild.core.module.ModuleRegistry;
 import com.guild.core.module.ModuleState;
+import com.guild.core.config.OperatorCapabilitiesGate;
 import com.guild.core.utils.ColorUtils;
 import com.guild.module.cloud.CloudModuleRepository;
 import org.bukkit.command.Command;
@@ -264,6 +265,9 @@ public class GuildModuleCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleCloud(CommandSender sender, String[] args) {
+        if (!OperatorCapabilitiesGate.allowCommand(plugin, plugin.getLanguageManager(), sender)) {
+            return;
+        }
         if (args.length >= 2 && "download".equalsIgnoreCase(args[1]) && args.length >= 3) {
             cloudRepo.showModuleDownloadLinks(sender, args[2]);
         } else {
