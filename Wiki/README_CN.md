@@ -307,6 +307,19 @@ mvn clean package -pl guild-plugin -Pbuild-announcement-module
 
 模块开发文档请参阅 [SDK 开发者指南](SDK%20Developer-Guide.md)。
 
+模块支持运行时热加载/卸载/重载。卸载时框架会自动清理所有注册项（监听器、定时任务、命令、GUI、占位符、EventBus 订阅）。`module.yml` 中的 `folia-compatible` 标志用于 Folia 兼容门控；重载时会检测 ClassLoader 泄漏并提示陈旧引用。
+
+### 模块 GUI 增强
+
+模块 GUI 支持图像模式（ImagoCore 绑定）、基岩版表单（Cumulus 提供方），以及服主通过 `gui-config.yml` 自定义物品/文本/标志。
+
+## 遥测与更新检查（config.yml）
+
+| 配置段 | 说明 |
+|--------|------|
+| `telemetry.enabled` | 为 `true` 时，OP 首次进服可看到 bStats 匿名统计**同意**提示；仅点「允许」后才会上报。可用 `/guild telemetry accept\|decline\|reset`。 |
+| `update-check.*` | 控制启动/周期联网检查（GitHub + Modrinth）。`skip-automatic-for-forks: true` 时，二开版本号（如 `1.6.4-yourname.1`）仅控制台提示，不自动联网；`/guildadmin update` 手动检查仍可用。 |
+
 ## 版本号命名规则
 
 GuildPlugin 使用以下版本号命名规则：
@@ -321,7 +334,7 @@ GuildPlugin 使用以下版本号命名规则：
 
 **二次开发须知**：如果你 fork 并修改了本插件，必须修改版本号后缀以标识你的分支。格式为 `x.x.x-你的标识.N`，其中 `你的标识` 为小写字母的 fork 名称，`N` 为你的迭代序号。例如从 `1.6.4` fork 后项目名为 "elaria"，则使用 `1.6.4-elaria.1`。这确保更新检查器能区分你的版本与官方版本，并向用户发出相应提示。
 
-更新检查器同时访问 GitHub 和 Modrinth 两个源。若本地版本号不符合官方格式（`x.x.x` 或 `x.x.x-snapshot.N`），控制台将输出警告，提示当前版本可能为三方二开版本，不受官方维护。
+更新检查器同时访问 GitHub 和 Modrinth 两个源。若本地版本号不符合官方格式（`x.x.x` 或 `x.x.x-snapshot.N`），且 `update-check.skip-automatic-for-forks` 为 `true`（默认），将跳过自动远程检查并提示当前可能为三方二开版本；服主仍可通过 `/guildadmin update` 手动核对版本。
 
 ## 链接
 

@@ -208,7 +208,11 @@ Relation types: `neutral`, `ally`, `enemy`, `war`, `truce`
 | Official pre-release | `x.x.x-snapshot.N` | `1.6.7-snapshot.2` |
 | Third-party fork | `x.x.x-forkname.N` | `1.6.4-elaria.1` |
 
-The `v` prefix is optional and auto-recognized (`v1.6.5` = `1.6.5`). Third-party forks MUST use a custom suffix (`x.x.x-yourname.N`) to distinguish from official releases. The update checker queries GitHub and Modrinth simultaneously and warns if the local version is not officially maintained.
+The `v` prefix is optional and auto-recognized (`v1.6.5` = `1.6.5`). Third-party forks MUST use a custom suffix (`x.x.x-yourname.N`) to distinguish from official releases. The update checker queries GitHub and Modrinth simultaneously; fork builds skip **automatic** remote checks by default (`update-check.skip-automatic-for-forks`) while `/guildadmin update` remains available.
+
+## Telemetry (bStats)
+
+Anonymous server metrics use [bStats](https://bstats.org). Set `telemetry.enabled: true` in `config.yml` to show a one-time operator prompt; data is sent only after an operator clicks **Allow** (stored in `telemetry-consent.yml`). Use `/guild telemetry accept`, `decline`, or `reset`.
 
 ## Links
 
@@ -218,7 +222,7 @@ The `v` prefix is optional and auto-recognized (`v1.6.5` = `1.6.5`). Third-party
 
 ## bStats
 
-[![bStats](https://bstats.org/signatures/bukkit/Guild%20Plugin.svg)](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803)
+[![bStats](https://bstats.org/signatures/bukkit/Guild%20Plugin.svg)](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803) — opt-in only when `telemetry.enabled` is true and an operator accepts the prompt.
 
 ## License
 

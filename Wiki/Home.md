@@ -4,6 +4,8 @@
 
 GuildPlugin is a Minecraft guild system plugin providing complete guild management, modular extensions, and rich API support.
 
+**Privacy & updates (`config.yml`)**: bStats telemetry is **opt-in** (`telemetry.enabled` + operator consent via `/guild telemetry …`). Remote version checks use `update-check.*` (GitHub + Modrinth); fork version suffixes skip automatic checks by default.
+
 ## Quick Start
 
 - [User Guide](./README_CN.md) — Full documentation in Chinese
@@ -24,7 +26,7 @@ GuildPlugin is a Minecraft guild system plugin providing complete guild manageme
 
 ## Developer Documentation
 
-- [SDK Developer Guide](./SDK%20Developer-Guide.md) — Module development tutorial (covers Module GUI Enhancement: image mode, Bedrock forms, config override)
+- [SDK Developer Guide](./SDK%20Developer-Guide.md) — Module development (`guild-api.min` / `api-version`, GUI enhancement, Bedrock forms)
 - [PlaceholderAPI Reference](./PLACEHOLDER_API.md) — PlaceholderAPI variable list
 
 ## Resources

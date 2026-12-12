@@ -329,7 +329,14 @@ The `v` prefix (e.g. `v1.6.5`) is optional and automatically recognized — both
 
 **For third-party developers**: If you fork and modify this plugin, you MUST change the version suffix to identify your fork. The format is `x.x.x-yourname.N` where `yourname` is your fork identifier (lowercase letters) and `N` is your fork's iteration number. For example, if you fork from `1.6.4` and your project is called "elaria", use `1.6.4-elaria.1`. This ensures the update checker can distinguish your version from official releases and warn users accordingly.
 
-The update checker queries both GitHub and Modrinth simultaneously. If the local version does not match the official format (`x.x.x` or `x.x.x-snapshot.N`), a warning is logged indicating it may be a third-party fork not officially maintained.
+The update checker queries both GitHub and Modrinth simultaneously. If the local version does not match the official format (`x.x.x` or `x.x.x-snapshot.N`) and `update-check.skip-automatic-for-forks` is `true` (default), **automatic** remote checks are skipped and a console hint is logged; operators can still run `/guildadmin update` manually.
+
+## Telemetry & update check (`config.yml`)
+
+| Section | Purpose |
+|---------|---------|
+| `telemetry.enabled` | When `true`, operators see a one-time bStats opt-in prompt on join. Metrics upload only after **Allow**. Commands: `/guild telemetry accept\|decline\|reset`. |
+| `update-check.*` | Startup/periodic GitHub + Modrinth checks. Fork suffixes (e.g. `1.6.4-yourname.1`) skip automatic checks when `skip-automatic-for-forks: true`. |
 
 ## Links
 

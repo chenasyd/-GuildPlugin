@@ -62,15 +62,68 @@ world:
 
 Goal: `plugins/GuildPlugin/worlds/presets/demo_arena.gws` + `demo_arena.yml`.
 
+### 1.1 Create edit world
+
 ```text
 /guildworld edit create demo_build
-# build the arena on the void platform
-/guildworld edit wand          # left = Pos1, right = Pos2
+```
+
+You are teleported into a void edit world (name like `gw_demo_build`).
+
+### 1.2 Build the arena
+
+A platform spawns under you. Build a small PVP layout (platform, cover, height changes). Start small for flow testing; scale up for production.
+
+### 1.3 Selection wand
+
+```text
+/guildworld edit wand
+```
+
+- **Left-click** block = Pos1  
+- **Right-click** block = Pos2  
+- Chat shows selection volume; stay under `world.schematic.max-volume`.
+
+Or stand on corners:
+
+```text
+/guildworld edit pos1
+/guildworld edit pos2
+```
+
+### 1.4 Spawns (important)
+
+At team A spawn, facing the fight direction:
+
+```text
 /guildworld edit setspawn a
+```
+
+Then team B:
+
+```text
 /guildworld edit setspawn b
-/guildworld edit setspawn spectator   # optional
+```
+
+Optional spectator:
+
+```text
+/guildworld edit setspawn spectator
+```
+
+> Without B spawn, both teams may land at A / paste origin — always set A and B for tests.
+
+### 1.5 Export preset
+
+```text
 /guildworld edit save demo_arena
+```
+
+Check:
+
+```text
 /guildworld preset info demo_arena
+/guildworld preset list
 ```
 
 Optional paste test:
@@ -86,6 +139,8 @@ Optional paste test:
 
 ## 2. Before the fight
 
+### 2.1 Roles
+
 | Role | Action |
 |------|--------|
 | Guild A officer | `challenge` |
@@ -93,52 +148,130 @@ Optional paste test:
 | Members who should fight | `join` (others **will not** enter) |
 | Both officers | `ready` to skip signup wait (both ready + ≥1 per side) |
 
+### 2.2 Challenge (guild A officer)
+
 ```text
 /guildwar challenge <guildB> --preset demo_arena --mode first --max 5 --score 5
-/guildwar accept
-/guildwar join
-/guildwar status
-/guildwar ready          # optional
-/guildwar cancel         # officers, before fight starts
 ```
 
-Flags: `--preset`, `--mode first|timed|survive`, `--max`, `--score`, `--time`.
+| Flag | Meaning |
+|------|---------|
+| `--preset` | Preset name (omit if `default-preset` is set) |
+| `--mode first` | First to N kills |
+| `--mode timed` | Timed score |
+| `--mode survive` | Elimination on death |
+| `--max` | Per-team player cap |
+| `--score` | Score to win (`first`) |
+| `--time` | Seconds (`timed` / `survive`) |
+
+Guild B gets a notice. No `accept` before `challenge-timeout-seconds` → auto cancel.
+
+### 2.3 Accept (guild B officer)
+
+```text
+/guildwar accept
+/guildwar deny
+```
+
+### 2.4 Signup (members)
+
+```text
+/guildwar join
+/guildwar leave          # signup phase only
+/guildwar status
+```
+
+### 2.5 Early start (optional)
+
+After ≥1 `join` on each side, **both** officers run:
+
+```text
+/guildwar ready
+```
+
+Otherwise wait for `signup-seconds`; if one side has 0 players, the match is cancelled.
+
+Officers may cancel before start:
+
+```text
+/guildwar cancel
+```
 
 ---
 
 ## 3. Arena & combat
 
-Auto flow: create BATTLE world → paste preset → TP to A/B → countdown → ACTIVE.
+Automatic flow:
 
-### Arena protect (`arena-protect`)
+1. Create BATTLE void world and paste `demo_arena`  
+2. TP signed-up players to A / B spawns  
+3. In-arena countdown (`countdown-seconds`) — **no damage** yet  
+4. ACTIVE phase after “fight” message  
 
-Default on. During PREPARING / COUNTDOWN / ACTIVE: non-privileged players cannot break/place/use buckets. Bypass: `guild.admin` / `guild.admin.world`.
+### 3.1 Arena protect (`arena-protect`)
 
-### Modes
+Default **on**. During `PREPARING` / `COUNTDOWN` / `ACTIVE`:
 
-- **first / timed**: kill scoring; respawn at team spawn; `first` has no time limit  
-- **survive**: death = eliminate (spectator or fallback); wipe or timeout fallback  
+- Non-privileged players cannot break, place, or use buckets  
+- Bypass: `guild.admin` / `guild.admin.world`  
 
-Force end: `/guildwar admin end <id>` (id from `status`).
+Unrelated to diplomatic `RelationType.WAR` or `guild.home-protect`.
+
+### 3.2 Score modes (`first` / `timed`)
+
+- Kills add score; friendly fire off by default  
+- Respawn at team spawn (`keep-inventory` per match config)  
+- `first`: reach `score-to-win`, no time limit  
+- `timed`: higher score when time expires  
+
+### 3.3 Survive mode (`survive`)
+
+- Death = eliminate → spectator or fallback (`eliminate-to-spectator`)  
+- Last team standing wins; timeout uses survivors / kills as fallback  
+
+### 3.4 Incidents
+
+| Case | Action |
+|------|--------|
+| Stuck / need abort | Admin: `/guildwar admin end <id>` (id from `status`) |
+| Arena creation failed | Check console; preset `.gws`, world system enabled |
+| Void fall | Check setspawn / paste height; platform size in edit world |
 
 ---
 
 ## 4. After the match
 
-1. Broadcast winner / score  
-2. If `broadcast-report: true`, short report lines  
-3. Fire `WarMatchEndEvent` (see [API](./API-World-War_EN.md))  
-4. Persist `war_matches` / `war_match_players` + season stats  
-5. TP to `fallback-world` → destroy arena instance  
-6. Preset `demo_arena` **kept** for the next match  
+Order of operations:
+
+1. **Broadcast** winner and score  
+2. If `broadcast-report: true`, short **report lines** (kill breakdown)  
+3. Fire `WarMatchEndEvent` (modules / custom rewards; see [API](./API-World-War_EN.md))  
+4. Async DB: `war_matches` / `war_match_players` + `war_season_stats`  
+5. TP players to `fallback-world`  
+6. Destroy instance world (`post-match: destroy`)  
+7. Preset `demo_arena` **kept** for the next match  
+
+### 4.1 Reports
 
 ```text
 /guildwar report          # your latest match
-/guildwar report <id>
-/guildwar season          # GUI (or list in console)
+/guildwar report <id>     # by report ID (#{id} in broadcast)
 ```
 
-Optional rewards (`rewards.enabled: false` by default — events/reports still work):
+### 4.2 Season board
+
+```text
+/guildwar season
+```
+
+Opens season GUI (console: list). Wins/losses/kills use `guild-war.season.id` (default `default`).  
+PlaceholderAPI: `%guild_war_wins%`, `%guild_war_losses%`, `%guild_war_kills%`, `%guild_war_matches%`, `%guild_war_season%`.
+
+### 4.3 Built-in rewards (optional)
+
+Default `rewards.enabled: false`: events and reports still run; **no** Vault / guild bank payout.
+
+To test payouts:
 
 ```yaml
 guild-war:
@@ -151,9 +284,7 @@ guild-war:
     contribution-per-kill: 1
 ```
 
-Then `/guildadmin reload` and play another match. Custom loot: listen to `WarMatchEndEvent`.
-
-Placeholders (PlaceholderAPI): `%guild_war_wins%`, `%guild_war_losses%`, `%guild_war_kills%`, `%guild_war_matches%`, `%guild_war_season%`.
+Then `/guildadmin reload` and play again. Custom loot: listen to `WarMatchEndEvent`.
 
 ---
 
@@ -182,6 +313,7 @@ Optional: enable rewards with `winner-vault: 100` and re-test.
 | No signup match | Not accepted yet, or already fighting |
 | Team full | Over `--max` / `max-per-team` |
 | Folia cannot create worlds | Version not in supported list |
+| Chinese UI on English server | Player language not `en`; ensure `lang/core/en.yml` has `war.*` |
 | No report found | No finished match yet, or wrong id |
 | Empty season board | No ended matches for this `season.id` |
 | Rewards on but no money | `enabled` false, amount 0, no Vault, or player offline |
@@ -195,6 +327,7 @@ Optional: enable rewards with `winner-vault: 100` and re-test.
 |------------|---------|
 | `plugins/GuildPlugin/config.yml` | `world` / `guild-war` |
 | `plugins/GuildPlugin/worlds/presets/` | `.gws` + `.yml` |
+| `plugins/GuildPlugin/lang/core/en.yml` | `world.*` / `war.*` messages |
 | [GuildWorld_EN.md](./GuildWorld_EN.md) | Worlds |
 | [GuildWar_EN.md](./GuildWar_EN.md) | War config & commands |
 | [API-World-War_EN.md](./API-World-War_EN.md) | API / events |

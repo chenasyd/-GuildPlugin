@@ -612,7 +612,13 @@ module.error.api-too-old: "&c模組 [{0}] 的 API 版本 ({1}) 過低，此插�
 # Warning messages
 module.warning.soft-depend-missing: "&6[模組警告] 軟依賴 [{0}] 未滿足，模組 [{1}] 可能部分功能不可用"
 module.warning.no-api-version: "&6[模組警告] 模組 [{0}] 未宣告 API 版本要求"
-module.warning.api-version-mismatch: "&e[模組警告] 模組 [{0}] 的 API 版本 ({1}) 與插件版本 ({2}) 不一致，可能導致相容性問題！"
+module.warning.no-guild-api-min: &6[模組警告] 模組 [{0}] 未宣告 guild-api.min，將假定最低 API 為 {1}
+module.info.api-negotiated: &7[模組] [{0}] 使用 Guild API {1}（核心提供 {2}）
+module.error.api-plugin-too-old: &c模組 [{0}] 需要 Guild API {1}+，目前伺服器僅提供 {2}，請升級 GuildPlugin。
+module.error.api-module-max-exceeded: &c模組 [{0}] 不支援 Guild API {2}（宣告上限 {1}），請降級插件或更新模組。
+module.error.api-invalid-module: &c模組 [{0}] 的 guild-api 版本宣告無效。
+module.error.api-invalid-core: &c無法確定伺服器端 Guild API 版本。
+module.warning.api-version-mismatch: &e[模組警告] 模組 [{0}] 編譯目標 API ({1}) 與核心 API ({2}) 不一致
 # Module Management Commands
 module.command.usage-header: "&e&l====== &6&l模組管理指令 &e&l======"
 module.command.usage-list: "&8/guildmodule list  &f- 列出所有已載入模組"
@@ -1047,6 +1053,25 @@ warehouse.perm-failed: "&c設置倉庫權限失敗。"
 warehouse.role-officer: "官員"
 warehouse.role-member: "成員"
 
+
+# ============ Telemetry (bStats opt-in) ============
+telemetry.prompt-header: &6[GuildPlugin] &e匿名伺服器統計（bStats）
+telemetry.prompt-body: &7用於改進插件，不會上傳玩家名或聊天內容。由 OP 為本服選擇一次：
+telemetry.btn-accept: &a[允許]
+telemetry.btn-decline: &c[拒絕]
+telemetry.hover-accept: &a為本服啟用匿名遙測
+telemetry.hover-decline: &c不向 bStats 傳送本伺服器資料
+telemetry.op-only: &c僅伺服器 OP 可為全服決定遙測是否開啟。
+telemetry.feature-disabled: &7已在 config.yml 中關閉遙測（&ftelemetry.enabled: false&7）。
+telemetry.accepted: &a感謝。已啟用匿名統計上報。
+telemetry.declined: &7已記錄。本伺服器不會傳送遙測資料。
+telemetry.accepted-broadcast: &a[GuildPlugin] &f{player} &a已允許匿名遙測（bStats）。
+telemetry.declined-broadcast: &7[GuildPlugin] &f{player} &7已拒絕匿名遙測。
+telemetry.already-accepted: &a本伺服器已開啟遙測。
+telemetry.already-declined: &7本伺服器已拒絕遙測。
+telemetry.reset: &e已清除遙測同意記錄，OP 再次進服時會重新詢問。
+admin.update.fork-manual-hint: &e[GuildPlugin] 偵測到非官方/二改版本，請謹慎比對版本；二改構建不會自動連網檢查更新。
+admin.update.fork-download-caution: &c[GuildPlugin] 目前為二改/非官方構建，官方 JAR 可能不相容你的修改，替換前請備份。
 # --- auto-filled from en.yml ---
 economy.currency-name: "金幣"
 currency.notify.gain: "&6[貨幣] &a+{0} {1}"
