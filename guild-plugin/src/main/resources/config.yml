@@ -148,16 +148,18 @@ modules:
       register-info-button: true
     cross-server:
       enabled: true
-      # 留空则在首次启动时随机生成并写入 modules/guild-territory/data/server-id.txt
+      # Leave empty to generate a random ID on first start and persist to modules/guild-territory/data/server-id.txt
       server-id: ""
-      # claim/unclaim 后通过 Bungee 广播，加速其它子服内存缓存更新（DB 仍为权威源）
+      # After claim/unclaim, broadcast over Bungee so other backend servers refresh in-memory caches (DB remains source of truth)
       broadcast-events: true
-      # 启动/世界加载时，将本机 DB 元数据补建为 WG 区域
+      # On startup / world load, create missing WorldGuard regions from this server's DB metadata
       materialize-on-load: true
       materialize-on-world-load: true
       materialize-retry-failed: true
     events:
       enabled: true
+  # Documentation only: Guild API version shipped with this build (runtime uses com.guild.sdk.GuildApiVersions.CURRENT)
+  guild-api-version: "1.6.7"
 
 # Database backup (plugins/GuildPlugin/backup/)
 backup:
@@ -268,7 +270,7 @@ logging:
   # Number of log files to retain
   max-files: 5
 
-# Console verbose diagnostics (also toggled in SystemSettingsGUI → 详细后台信息显示)
+# Console verbose diagnostics (also toggled in SystemSettingsGUI → "Verbose console diagnostics")
 # When false: hides PlayerConnection detection steps, quiet world-recovery summaries, etc.
 debug:
   enabled: false
@@ -375,11 +377,7 @@ telemetry:
   bstats-plugin-id: 31803
 
 # Remote version check (GitHub + Modrinth). Manual: /guildadmin update
-# External module JARs (plugins/GuildPlugin/modules/). See module.yml guild-api.* and api-version.
-modules:
-  # Guild API version provided by this plugin build (see com.guild.sdk.GuildApiVersions)
-  guild-api-version: "1.6.7"
-
+# Requires operator-capabilities.enabled. Module JARs: plugins/GuildPlugin/modules/ (see each module.yml for guild-api.*)
 update-check:
   enabled: true
   check-on-startup: true
