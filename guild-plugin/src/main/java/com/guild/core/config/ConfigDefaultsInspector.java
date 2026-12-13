@@ -66,7 +66,7 @@ public final class ConfigDefaultsInspector {
         if (missing.isEmpty()) {
             return;
         }
-        String sample = formatKeySample(missing);
+        String sample = formatMissingKeySample(missing);
         logger.warning(ConfigConsoleTexts.indexed(lang, "config.defaults.stale-summary", FB_STALE_SUMMARY,
                 fileName, String.valueOf(missing.size())));
         logger.warning(ConfigConsoleTexts.indexed(lang, "config.defaults.stale-sample", FB_STALE_SAMPLE, sample));
@@ -88,7 +88,7 @@ public final class ConfigDefaultsInspector {
         }
     }
 
-    private static String formatKeySample(List<String> missing) {
+    public static String formatMissingKeySample(List<String> missing) {
         if (missing.isEmpty()) {
             return "(none)";
         }

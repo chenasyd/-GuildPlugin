@@ -1091,6 +1091,11 @@ telemetry.already-accepted: "&aTelemetry is already enabled for this server."
 telemetry.already-declined: "&7Telemetry is already declined for this server."
 telemetry.reset: "&eTelemetry consent cleared. An operator will be prompted again on join."
 
+# ============ Language file / stale lang hints (console) ============
+lang.defaults.stale-summary: "&e[GuildPlugin] &7Language file &f{0}&7 is missing &f{1}&7 key(s) from the current default — you may be using an outdated lang file after upgrading."
+lang.defaults.stale-sample: "&e[GuildPlugin] &7Missing keys (sample): &f{0}"
+lang.defaults.stale-regenerate: "&e[GuildPlugin] &7Missing keys use built-in defaults at runtime. To regenerate the file, back up and delete &fplugins/GuildPlugin/{0}&7, then restart or copy from the new JAR."
+
 # ============ Config defaults / stale file hints (console) ============
 config.defaults.stale-summary: "&e[GuildPlugin] &7{0} is missing &f{1}&7 option(s) from the current default — you may be using an outdated file from a previous plugin version."
 config.defaults.stale-sample: "&e[GuildPlugin] &7Missing (sample): &f{0}"

@@ -6,6 +6,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -40,6 +41,18 @@ public final class LanguageResourceLoader {
                         LanguageConstants.MODULES_LANG_PATH + moduleDir + "/" + lang + LanguageConstants.LANG_FILE_SUFFIX);
             }
         }
+    }
+
+    /**
+     * 对已存在于数据目录的语言文件，与 JAR 默认包对比缺键并提示控制台。
+     */
+    public void logStaleExternalLanguageWarnings(LanguageManager languageManager) {
+        if (languageManager == null) {
+            return;
+        }
+        scanStaleLanguageDirectory(LanguageConstants.CORE_LANG_PATH, languageManager);
+        scanStaleLanguageDirectory(LanguageConstants.GUI_LANG_PATH, languageManager);
+        scanStaleModuleLanguageFiles(languageManager);
     }
 
     public LanguageResourceSnapshot readPluginLanguageResourcesSnapshot() {
@@ -389,6 +402,76 @@ public final class LanguageResourceLoader {
         } catch (Exception e) {
             logger.log(Level.FINE,
                     "Could not read bundled module language '" + moduleDir + "/" + lang + "': " + e.getMessage());
+        }
+    }
+
+    private void scanStaleLanguageDirectory(String dirPath, LanguageManager languageManager) {
+        File dir = new File(plugin.getDataFolder(), dirPath);
+        if (!dir.exists() || !dir.isDirectory()) {
+            return;
+        }
+        File[] files = dir.listFiles((d, name) -> name.endsWith(LanguageConstants.LANG_FILE_SUFFIX));
+        if (files == null || files.length == 0) {
+            return;
+        }
+        Arrays.sort(files, java.util.Comparator.comparing(File::getName));
+        for (File file : files) {
+            String relative = dirPath + file.getName();
+            FileConfiguration bundled = readBundledConfiguration(relative);
+            if (bundled == null) {
+                continue;
+            }
+            try {
+                FileConfiguration disk = YamlConfiguration.loadConfiguration(file);
+                LanguageDefaultsInspector.warnIfStale(logger, languageManager, relative, disk, bundled);
+            } catch (Exception e) {
+                logger.warning("Failed to check language file for missing keys " + file.getPath() + ": "
+                        + e.getMessage());
+            }
+        }
+    }
+
+    private void scanStaleModuleLanguageFiles(LanguageManager languageManager) {
+        File root = new File(plugin.getDataFolder(), LanguageConstants.MODULES_LANG_PATH);
+        if (!root.exists() || !root.isDirectory()) {
+            return;
+        }
+        File[] moduleDirs = root.listFiles(File::isDirectory);
+        if (moduleDirs == null) {
+            return;
+        }
+        for (File moduleDir : moduleDirs) {
+            File[] files = moduleDir.listFiles((d, name) -> name.endsWith(LanguageConstants.LANG_FILE_SUFFIX));
+            if (files == null) {
+                continue;
+            }
+            for (File file : files) {
+                String relative = LanguageConstants.MODULES_LANG_PATH + moduleDir.getName() + "/" + file.getName();
+                FileConfiguration bundled = readBundledConfiguration(relative);
+                if (bundled == null) {
+                    continue;
+                }
+                try {
+                    FileConfiguration disk = YamlConfiguration.loadConfiguration(file);
+                    LanguageDefaultsInspector.warnIfStale(logger, languageManager, relative, disk, bundled);
+                } catch (Exception e) {
+                    logger.warning("Failed to check module language file for missing keys " + file.getPath() + ": "
+                            + e.getMessage());
+                }
+            }
+        }
+    }
+
+    private FileConfiguration readBundledConfiguration(String resourcePath) {
+        try (InputStream in = plugin.getResource(resourcePath)) {
+            if (in == null) {
+                return null;
+            }
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.log(Level.FINE, "Could not read bundled language resource " + resourcePath + ": " + e.getMessage());
+            return null;
         }
     }
 

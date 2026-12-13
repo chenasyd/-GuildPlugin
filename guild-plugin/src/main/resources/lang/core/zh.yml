@@ -1091,6 +1091,11 @@ telemetry.already-accepted: "&a本服务器已开启遥测。"
 telemetry.already-declined: "&7本服务器已拒绝遥测。"
 telemetry.reset: "&e已清除遥测同意记录，OP 再次进服时会重新询问。"
 
+# ============ 语言文件 / 旧版语言包提示（控制台） ============
+lang.defaults.stale-summary: "&e[GuildPlugin] &7语言文件 &f{0}&7 缺少 &f{1}&7 个键，可能仍为旧版（更新插件时未替换 lang 文件）。"
+lang.defaults.stale-sample: "&e[GuildPlugin] &7缺少键示例：&f{0}"
+lang.defaults.stale-regenerate: "&e[GuildPlugin] &7缺少键将使用内置默认文案。若要获得完整语言文件，请先备份并删除 &fplugins/GuildPlugin/{0}&7，再重启或从新 JAR 复制。"
+
 # ============ 配置默认值 / 旧版配置文件提示（控制台） ============
 config.defaults.stale-summary: "&e[GuildPlugin] &7当前 {0} 缺少 &f{1}&7 项配置，可能仍为旧版文件（更新插件时未删除原 config）。"
 config.defaults.stale-sample: "&e[GuildPlugin] &7缺少项示例：&f{0}"

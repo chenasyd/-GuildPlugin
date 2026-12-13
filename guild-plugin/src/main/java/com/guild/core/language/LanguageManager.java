@@ -40,6 +40,7 @@ public class LanguageManager {
 
         logger.info("Language system loaded, default language: " + catalog.getDefaultLanguage()
                 + ", loaded languages: " + String.join(", ", catalog.getLoadedLanguages()));
+        loader.logStaleExternalLanguageWarnings(this);
     }
 
     public String[] getKnownModuleLangDirs() {
@@ -118,6 +119,7 @@ public class LanguageManager {
         logger.info("Reloaded plugin language files (main + core + gui), default language: "
                 + catalog.getDefaultLanguage() + ", loaded languages: "
                 + String.join(", ", catalog.getLoadedLanguages()));
+        loader.logStaleExternalLanguageWarnings(this);
     }
 
     public void reloadModuleLanguages() {
