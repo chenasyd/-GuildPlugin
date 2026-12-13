@@ -1,6 +1,7 @@
 package com.guild.core.config;
 
 import com.guild.GuildPlugin;
+import com.guild.core.language.LanguageManager;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -13,11 +14,18 @@ import java.util.List;
 import java.util.logging.Logger;
 
 /**
- * 对比磁盘配置与 JAR 内默认配置，提示服主可能仍在使用旧版 config.yml。
+ * 对比磁盘配置与 JAR 内默认配置，提示服主可能仍在使用旧版配置文件。
  */
 public final class ConfigDefaultsInspector {
 
     private static final int MAX_KEYS_LOGGED = 12;
+
+    private static final String FB_STALE_SUMMARY =
+            "[GuildPlugin] {0} is missing {1} option(s) from the current default — you may be using an outdated file from a previous plugin version.";
+    private static final String FB_STALE_SAMPLE = "[GuildPlugin] Missing (sample): {0}";
+    private static final String FB_STALE_REGENERATE =
+            "[GuildPlugin] Missing keys use built-in defaults. To regenerate the full default file, back up and delete plugins/GuildPlugin/{0}, then restart the server.";
+    private static final String FB_JAR_READ_FAILED = "[GuildPlugin] Could not read default {0} from JAR: {1}";
 
     private ConfigDefaultsInspector() {
     }
@@ -46,11 +54,11 @@ public final class ConfigDefaultsInspector {
      * 若 {@code fileName} 相对 JAR 默认配置缺少键，向控制台输出提示（不修改磁盘文件）。
      */
     public static void warnIfStale(GuildPlugin plugin, Logger logger, String fileName,
-                                   FileConfiguration actual) {
+                                   FileConfiguration actual, LanguageManager lang) {
         if (plugin == null || logger == null || fileName == null || actual == null) {
             return;
         }
-        FileConfiguration defaults = loadDefaultsFromJar(plugin, fileName);
+        FileConfiguration defaults = loadDefaultsFromJar(plugin, logger, fileName, lang);
         if (defaults == null) {
             return;
         }
@@ -59,21 +67,23 @@ public final class ConfigDefaultsInspector {
             return;
         }
         String sample = formatKeySample(missing);
-        logger.warning("[GuildPlugin] 当前 " + fileName + " 缺少 " + missing.size()
-                + " 项配置，可能仍为旧版文件（更新插件时未删除原 config）。");
-        logger.warning("[GuildPlugin] 缺少项示例: " + sample);
-        logger.warning("[GuildPlugin] 缺少项将使用内置默认值。若要获得完整默认配置，请先备份并删除 plugins/GuildPlugin/"
-                + fileName + "，再重启服务器重新生成。");
+        logger.warning(ConfigConsoleTexts.indexed(lang, "config.defaults.stale-summary", FB_STALE_SUMMARY,
+                fileName, String.valueOf(missing.size())));
+        logger.warning(ConfigConsoleTexts.indexed(lang, "config.defaults.stale-sample", FB_STALE_SAMPLE, sample));
+        logger.warning(ConfigConsoleTexts.indexed(lang, "config.defaults.stale-regenerate", FB_STALE_REGENERATE,
+                fileName));
     }
 
-    static FileConfiguration loadDefaultsFromJar(GuildPlugin plugin, String fileName) {
+    static FileConfiguration loadDefaultsFromJar(GuildPlugin plugin, Logger logger, String fileName,
+                                                 LanguageManager lang) {
         try (InputStream in = plugin.getResource(fileName)) {
             if (in == null) {
                 return null;
             }
             return YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
         } catch (Exception e) {
-            plugin.getLogger().warning("[GuildPlugin] Could not read default " + fileName + " from JAR: " + e.getMessage());
+            logger.warning(ConfigConsoleTexts.indexed(lang, "config.defaults.jar-read-failed", FB_JAR_READ_FAILED,
+                    fileName, e.getMessage()));
             return null;
         }
     }

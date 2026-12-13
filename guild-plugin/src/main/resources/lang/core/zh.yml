@@ -1091,7 +1091,15 @@ telemetry.already-accepted: "&a本服务器已开启遥测。"
 telemetry.already-declined: "&7本服务器已拒绝遥测。"
 telemetry.reset: "&e已清除遥测同意记录，OP 再次进服时会重新询问。"
 
+# ============ 配置默认值 / 旧版配置文件提示（控制台） ============
+config.defaults.stale-summary: "&e[GuildPlugin] &7当前 {0} 缺少 &f{1}&7 项配置，可能仍为旧版文件（更新插件时未删除原 config）。"
+config.defaults.stale-sample: "&e[GuildPlugin] &7缺少项示例：&f{0}"
+config.defaults.stale-regenerate: "&e[GuildPlugin] &7缺少项将使用内置默认值。若要获得完整默认配置，请先备份并删除 &fplugins/GuildPlugin/{0}&7，再重启服务器重新生成。"
+config.defaults.jar-read-failed: "&c[GuildPlugin] 无法从 JAR 读取默认 {0}：{1}"
+
 # ============ 运营方能力（对外集成总开关） ============
+operator-capabilities.console-banner-start: "&6======== 已启用运营方对外集成 (operator-capabilities) ========"
+operator-capabilities.console-banner-end: "&6======================================================="
 operator-capabilities.command-blocked: "&c此命令会访问外部服务。请在 config.yml 将 &foperator-capabilities.enabled &c设为 &atrue&c，并在重载后阅读控制台责任声明。"
 operator-capabilities.console-line-1: "&6[GuildPlugin] 已启用 operator-capabilities.enabled。"
 operator-capabilities.console-line-2: "&e将允许：联网版本检查、/guildadmin update、/guildmodule cloud、遥测询问（另需 telemetry.enabled）。"

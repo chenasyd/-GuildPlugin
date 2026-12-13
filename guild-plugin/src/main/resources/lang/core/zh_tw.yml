@@ -1082,6 +1082,14 @@ telemetry.already-declined: &7本伺服器已拒絕遙測。
 telemetry.reset: &e已清除遙測同意記錄，OP 再次進服時會重新詢問。
 
 # ============ Operator capabilities (outbound integrations gate) ============
+
+# ============ Config defaults / stale file hints (console) ============
+config.defaults.stale-summary: "&e[GuildPlugin] &7當前 {0} 缺少 &f{1}&7 項配置，可能仍為舊版檔案（更新插件時未刪除原 config）。"
+config.defaults.stale-sample: "&e[GuildPlugin] &7缺少項示例：&f{0}"
+config.defaults.stale-regenerate: "&e[GuildPlugin] &7缺少項將使用內建預設值。若要獲得完整預設配置，請先備份並刪除 &fplugins/GuildPlugin/{0}&7，再重啟伺服器重新生成。"
+config.defaults.jar-read-failed: "&c[GuildPlugin] 無法從 JAR 讀取預設 {0}：{1}"
+operator-capabilities.console-banner-start: "&6======== 已啟用營運方對外整合 (operator-capabilities) ========"
+operator-capabilities.console-banner-end: "&6======================================================="
 operator-capabilities.command-blocked: "&c此指令會使用外部整合。請在 config.yml 將 &foperator-capabilities.enabled &c設為 &atrue&c，並在重載後閱讀控制台責任聲明。"
 operator-capabilities.console-line-1: "&6[GuildPlugin] operator-capabilities.enabled 為 TRUE。"
 operator-capabilities.console-line-2: "&e允許：遠端版本檢查、/guildadmin update、/guildmodule cloud、遙測提示（另需 telemetry.enabled）。"

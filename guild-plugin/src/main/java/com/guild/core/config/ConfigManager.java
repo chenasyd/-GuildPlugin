@@ -57,8 +57,18 @@ public class ConfigManager {
         configFiles.put(fileName, configFile);
         
         logger.info("Loading config file: " + fileName);
-        if ("config.yml".equals(fileName) || "database.yml".equals(fileName) || "modules.yml".equals(fileName)) {
-            ConfigDefaultsInspector.warnIfStale(plugin, logger, fileName, config);
+    }
+
+    /**
+     * 在语言包就绪后检查 config/database/modules 是否缺少新版默认键并提示控制台。
+     */
+    public void logStaleConfigWarnings() {
+        for (String fileName : new String[] { "config.yml", "database.yml", "modules.yml" }) {
+            FileConfiguration config = configs.get(fileName);
+            if (config != null) {
+                ConfigDefaultsInspector.warnIfStale(plugin, logger, fileName, config,
+                        plugin.getLanguageManager());
+            }
         }
     }
     

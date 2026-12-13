@@ -167,6 +167,7 @@ public class GuildPlugin extends JavaPlugin {
             // 初始化语言管理器
             languageManager = new LanguageManager(this);
             serviceContainer.register(LanguageManager.class, languageManager);
+            configManager.logStaleConfigWarnings();
 
             // ── 通信与基岩版检测层（隔离初始化 — 非致命，失败不影响插件核心功能）──
             // 注意：BungeeClientAPI 初始化失败时，PlayerConnectionService 会在首次玩家检测时懒初始化重试
@@ -658,6 +659,7 @@ public class GuildPlugin extends JavaPlugin {
     public void reloadRuntimeConfiguration() {
         if (configManager != null) {
             configManager.reloadAllConfigs();
+            configManager.logStaleConfigWarnings();
         }
         reloadOperatorCapabilitiesSettings();
         // 同步 Bukkit 配置快照，避免遗留 plugin.getConfig() 调用读到启动时缓存
