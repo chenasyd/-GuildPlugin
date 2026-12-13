@@ -57,7 +57,7 @@ public class ConfigManager {
         configFiles.put(fileName, configFile);
         
         logger.info("Loading config file: " + fileName);
-        if ("config.yml".equals(fileName)) {
+        if ("config.yml".equals(fileName) || "database.yml".equals(fileName) || "modules.yml".equals(fileName)) {
             ConfigDefaultsInspector.warnIfStale(plugin, logger, fileName, config);
         }
     }
