@@ -1,0 +1,11 @@
+# GUI image provider: auto | imago | itemsadder | off
+# auto: ItemsAdder binding (if font exists) → ImagoCore → vanilla title
+provider: auto
+
+itemsadder:
+  enabled: true
+  bindings:
+    # Requires matching font_image in ItemsAdder config / resource pack
+    MainGuildGUI:
+      font-image: "guildplugin:mainguildgui"
+      offset-pixels: -16

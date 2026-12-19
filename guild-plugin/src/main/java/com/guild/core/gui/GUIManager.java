@@ -4,7 +4,7 @@ import com.guild.GuildPlugin;
 import com.guild.core.geyser.BedrockFormSender;
 import com.guild.core.geyser.PlayerConnectionService;
 import com.guild.core.gui.imago.GuiImageLayoutApplier;
-import com.guild.core.gui.imago.ImagoGuiIntegration;
+import com.guild.core.gui.image.GuiImageFacade;
 import com.guild.core.gui.layout.GuiImageLayoutConfig;
 import com.guild.core.gui.session.GuiClickDebouncer;
 import com.guild.core.gui.session.GuiInputModeController;
@@ -40,50 +40,49 @@ public class GUIManager implements Listener {
     private final GuiNavigationStack navigation = new GuiNavigationStack();
     private final GuiInputModeController inputModes = new GuiInputModeController();
     private final GuiClickDebouncer clickDebouncer = new GuiClickDebouncer();
-    private final ImagoGuiIntegration imagoIntegration;
+    private final GuiImageFacade guiImageFacade;
     private final GuiImageLayoutApplier imageLayoutApplier;
 
     public GUIManager(GuildPlugin plugin) {
         this.plugin = plugin;
         this.logger = plugin.getLogger();
-        this.imagoIntegration = new ImagoGuiIntegration(plugin, logger);
-        this.imageLayoutApplier = new GuiImageLayoutApplier(plugin, imagoIntegration);
+        this.guiImageFacade = new GuiImageFacade(plugin, logger);
+        this.imageLayoutApplier = new GuiImageLayoutApplier(plugin, guiImageFacade);
     }
 
     /**
-     * 初始化 ImagoCore 集成（软依赖）
-     * 在 plugin onEnable 中调用，ImagoCore 不存在时静默跳过
+     * 初始化 GUI 图显集成（ImagoCore / ItemsAdder，软依赖）
+     * 在 plugin onEnable 中调用，依赖不存在时静默跳过
      */
     public void initializeImagoHook() {
-        imagoIntegration.initialize();
+        guiImageFacade.initialize();
     }
 
     /**
-     * 重新加载 ImagoCore 配置。
-     * 处理 enabled 状态切换：true→false 时清除 hook，false→true 时重新检测。
+     * 重新加载 gui-image.yml、布局与 ImagoCore 配置。
      */
     public void reloadImagoConfig() {
-        imagoIntegration.reload();
+        guiImageFacade.reload();
     }
 
     public boolean isImageLayoutActive(String guiType) {
-        return imagoIntegration.isImageLayoutActive(guiType);
+        return guiImageFacade.isImageLayoutActive(guiType);
     }
 
     public boolean isImageLayoutActive(Player player, String guiType) {
-        return imagoIntegration.isImageLayoutActive(player, guiType);
+        return guiImageFacade.isImageLayoutActive(player, guiType);
     }
 
     public GuiImageLayoutConfig getImageLayoutConfig() {
-        return imagoIntegration.getImageLayoutConfig();
+        return guiImageFacade.getImageLayoutConfig();
     }
 
     public boolean isImageGuiActive(String guiType) {
-        return imagoIntegration.isImageGuiActive(guiType);
+        return guiImageFacade.isImageGuiActive(guiType);
     }
 
     public boolean isImageGuiActive(Player player, String guiType) {
-        return imagoIntegration.isImageGuiActive(player, guiType);
+        return guiImageFacade.isImageGuiActive(player, guiType);
     }
 
     /**
@@ -200,7 +199,7 @@ public class GUIManager implements Listener {
     }
 
     private void openChestGui(Player player, GUI gui) {
-        Inventory inventory = imagoIntegration.createInventory(player, gui, isDebugEnabled());
+        Inventory inventory = guiImageFacade.createInventory(player, gui, isDebugEnabled());
         gui.setupInventory(inventory);
         player.openInventory(inventory);
         sessions.track(player, gui);

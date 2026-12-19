@@ -37,14 +37,24 @@ public final class ImagoGuiIntegration {
     }
 
     public void initialize() {
+        if (imageLayoutConfig == null) {
+            imageLayoutConfig = new GuiImageLayoutConfig(plugin.getDataFolder(), logger);
+            imageLayoutConfig.load();
+        }
+        initializeImagoHook();
+    }
+
+    /** Shared layout file is owned by {@link com.guild.core.gui.image.GuiImageFacade} when used. */
+    public void setImageLayoutConfig(GuiImageLayoutConfig imageLayoutConfig) {
+        this.imageLayoutConfig = imageLayoutConfig;
+    }
+
+    public void initializeImagoHook() {
         imagoHook = null;
         imagoAvailable = false;
 
         imagoConfig = new ImagoGuiConfig(plugin.getDataFolder(), logger);
         imagoConfig.load();
-
-        imageLayoutConfig = new GuiImageLayoutConfig(plugin.getDataFolder(), logger);
-        imageLayoutConfig.load();
 
         if (!imagoConfig.isEnabled()) {
             logger.info("[ImagoCore] Integration disabled in imago-gui.yml");

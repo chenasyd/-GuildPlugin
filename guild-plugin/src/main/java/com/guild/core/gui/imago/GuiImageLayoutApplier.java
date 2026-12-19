@@ -1,7 +1,7 @@
 package com.guild.core.gui.imago;
 
 import com.guild.GuildPlugin;
-import com.guild.core.geyser.PlayerConnectionService;
+import com.guild.core.gui.image.GuiImageFacade;
 import com.guild.core.gui.layout.GuiImageLayoutConfig;
 import com.guild.sdk.gui.GUILayoutDefinition;
 import com.guild.sdk.gui.ModuleGUIRegistration;
@@ -20,21 +20,15 @@ import java.util.Set;
 public final class GuiImageLayoutApplier {
 
     private final GuildPlugin plugin;
-    private final ImagoGuiIntegration imago;
+    private final GuiImageFacade guiImage;
 
-    public GuiImageLayoutApplier(GuildPlugin plugin, ImagoGuiIntegration imago) {
+    public GuiImageLayoutApplier(GuildPlugin plugin, GuiImageFacade guiImage) {
         this.plugin = plugin;
-        this.imago = imago;
+        this.guiImage = guiImage;
     }
 
     public void applyIfNeeded(Player player, Inventory inventory, String guiType) {
-        if (!imago.isAvailable()) {
-            return;
-        }
-        if (player != null && PlayerConnectionService.isBedrockPlayer(player)) {
-            return;
-        }
-        if (!imago.isImageGuiActive(guiType)) {
+        if (!guiImage.isImageGuiActive(player, guiType)) {
             return;
         }
 
@@ -44,7 +38,7 @@ public final class GuiImageLayoutApplier {
             return;
         }
 
-        GuiImageLayoutConfig imageLayoutConfig = imago.getImageLayoutConfig();
+        GuiImageLayoutConfig imageLayoutConfig = guiImage.getImageLayoutConfig();
         Material transMat = imageLayoutConfig != null
                 ? imageLayoutConfig.getTransparentMaterial() : Material.BARRIER;
         int modelData = imageLayoutConfig != null
@@ -86,7 +80,7 @@ public final class GuiImageLayoutApplier {
     }
 
     private void applyModuleLayout(Inventory inventory, GUILayoutDefinition layout) {
-        GuiImageLayoutConfig imageLayoutConfig = imago.getImageLayoutConfig();
+        GuiImageLayoutConfig imageLayoutConfig = guiImage.getImageLayoutConfig();
         Material transMat = imageLayoutConfig != null ? imageLayoutConfig.getTransparentMaterial() : Material.BARRIER;
         int modelData = imageLayoutConfig != null ? imageLayoutConfig.getTransparentModelData() : 10001;
 
