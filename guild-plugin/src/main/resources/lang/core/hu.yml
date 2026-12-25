@@ -15,6 +15,7 @@ general.error-occurred: "&cHiba t\u00f6rt\u00e9nt: {error}"
 general.service-error: "&cA c\u00e9h szolg\u00e1ltat\u00e1s nincs inicializ\u00e1lva!"
 general.unknown-command: "&cIsmeretlen parancs! Haszn\u00e1ld a /guild help parancsot a s\u00fag\u00f3hoz."
 general.no-guild: "&cM\u00e9g nem csatlakozt\u00e1l egyetlen c\u00e9hhez sem!"
+general.data-loading: "&eA céh adatai töltődnek, kérjük, próbálja újra egy pillanat múlva."
 
 # ============ Create Guild ============
 create.usage: "&eHaszn\u00e1lat: /guild create <c\u00e9hn\u00e9v> [c\u00edmke] [le\u00edr\u00e1s]"

@@ -15,6 +15,7 @@ general.error-occurred: "\u0026cTapahtui virhe: {error}"
 general.service-error: "\u0026cKilta-palvelua ei ole alustettu!"
 general.unknown-command: "\u0026cTuntematon komento! K\u00e4yt\u00e4 /guild help n\u00e4hd\u00e4ksesi ohjeet."
 general.no-guild: "\u0026cEt ole liittynyt mihink\u00e4\u00e4n kiltaan!"
+general.data-loading: "&eKillan tietoja ladataan, yritä hetken kuluttua uudelleen."
 
 # ============ Killan Luominen ============
 create.usage: "\u0026eK\u00e4ytt\u00f6: /guild create <killan nimi> [tunniste] [kuvaus]"

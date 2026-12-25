@@ -15,6 +15,7 @@ general.error-occurred: "&cRalat berlaku: {error}"
 general.service-error: "&cPerkhidmatan guild belum dimulakan!"
 general.unknown-command: "&cPerintah tidak diketahui! Gunakan /guild help untuk bantuan."
 general.no-guild: "&cAnda belum menyertai mana-mana guild!"
+general.data-loading: "&eData guild sedang dimuatkan, sila cuba lagi sebentar."
 
 # ============ Create Guild ============
 create.usage: "&ePenggunaan: /guild create <nama guild> [tag] [perihalan]"

@@ -15,6 +15,7 @@ general.error-occurred: "&cErrore: {error}"
 general.service-error: "&cServizio gilde non inizializzato!"
 general.unknown-command: "&cComando sconosciuto! Usa /guild help per assistenza."
 general.no-guild: "&cNon ti sei ancora unito ad alcuna gilda!"
+general.data-loading: "&eI dati della gilda si stanno caricando, riprova tra un momento."
 
 # ============ Create Guild ============
 create.usage: "&eUtilizzo: /guild create <nome della gilda> [tag] [descrizione]"

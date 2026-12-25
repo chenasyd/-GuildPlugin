@@ -15,6 +15,7 @@ general.error-occurred: "\u0026cEn feil oppstod: {error}"
 general.service-error: "\u0026cGildetjenesten er ikke initialisert!"
 general.unknown-command: "\u0026cUkjent kommando! Bruk /guild help for hjelp."
 general.no-guild: "\u0026cDu har ikke meldt deg inn i noe gilde enn\u00e5!"
+general.data-loading: "&eLaugsdata lastes inn, prøv igjen om et øyeblikk."
 
 # ============ Opprett Gilde ============
 create.usage: "\u0026eBruk: /guild create <gildenavn> [tagg] [beskrivelse]"

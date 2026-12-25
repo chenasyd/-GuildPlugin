@@ -15,6 +15,7 @@ general.error-occurred: "&cHa ocurrido un error: {error}"
 general.service-error: "&c\u00a1Servicio de guild no inicializado!"
 general.unknown-command: "&c\u00a1Comando desconocido! Usa /guild help para ayuda."
 general.no-guild: "&c\u00a1A\u00fan no te has unido a ninguna guild!"
+general.data-loading: "&eLos datos de la guild se están cargando, inténtalo de nuevo en un momento."
 
 # ============ Create Guild ============
 create.usage: "&eUso: /guild create <nombre de la guild> [etiqueta] [descripci\u00f3n]"

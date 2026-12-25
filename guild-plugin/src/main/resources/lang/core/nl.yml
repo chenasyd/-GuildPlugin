@@ -15,6 +15,7 @@ general.error-occurred: "&cEr is een fout opgetreden: {error}"
 general.service-error: "&cGildeservice niet ge\u00efnitialiseerd!"
 general.unknown-command: "&cOnbekend commando! Gebruik /guild help voor hulp."
 general.no-guild: "&cJe bent nog geen lid van een gilde!"
+general.data-loading: "&eGildegegevens worden geladen, probeer het zo meteen opnieuw."
 
 # ============ Create Guild ============
 create.usage: "&eGebruik: /guild create <gildenaam> [tag] [beschrijving]"

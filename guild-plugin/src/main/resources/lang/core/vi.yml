@@ -15,6 +15,7 @@ general.error-occurred: "&c\u0110\xE3 x\u1EA3y ra l\u1ED7i: {error}"
 general.service-error: "&cD\u1ECBch v\u1EE5 c\xF4ng h\u1ED9i ch\u01B0a \u0111\u01B0\u1EE3c kh\u1EDFi t\u1EA1o!"
 general.unknown-command: "&cL\u1EC7nh kh\xF4ng x\xE1c \u0111\u1ECBnh! S\u1EED d\u1EE5ng /guild help \u0111\u1EC3 xem tr\u1EE3 gi\xFAp."
 general.no-guild: "&cB\u1EA1n ch\u01B0a tham gia b\u1EA5t k\u1EF3 c\xF4ng h\u1ED9i n\xE0o!"
+general.data-loading: "&eDữ liệu bang hội đang được tải, vui lòng thử lại sau giây lát."
 
 # ============ Create Guild ============
 create.usage: "&eC\xE1ch d\xF9ng: /guild create <t\xEAn c\xF4ng h\u1ED9i> [th\u1EBB] [m\xF4 t\u1EA3]"

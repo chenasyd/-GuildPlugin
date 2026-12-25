@@ -15,6 +15,7 @@ general.error-occurred: "&cEin Fehler ist aufgetreten: {error}"
 general.service-error: "&cGildendienst nicht initialisiert!"
 general.unknown-command: "&cUnbekannter Befehl! Verwenden Sie /guild help für Hilfe."
 general.no-guild: "&cSie sind noch keiner Gilde beigetreten!"
+general.data-loading: "&eGildendaten werden geladen, bitte versuchen Sie es gleich erneut."
 
 # ============ Create Guild ============
 create.usage: "&eVerwendung: /guild create <Gildenname> [Tag] [Beschreibung]"

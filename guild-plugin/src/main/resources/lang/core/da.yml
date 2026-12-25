@@ -15,6 +15,7 @@ general.error-occurred: "\u0026cAn error occurred: {error}"
 general.service-error: "\u0026cGuild service not initialized!"
 general.unknown-command: "\u0026cUnknown command! Use /guild help for help."
 general.no-guild: "\u0026cYou have not joined any guild yet!"
+general.data-loading: "&eGildedata indlæses, prøv igen om et øjeblik."
 
 # ============ Create Guild ============
 create.usage: "\u0026eUsage: /guild create <guild name> [tag] [description]"

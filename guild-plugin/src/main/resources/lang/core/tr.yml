@@ -15,6 +15,7 @@ general.error-occurred: "&cBir hata oluştu: {error}"
 general.service-error: "&cGuild hizmeti başlatılmadı!"
 general.unknown-command: "&cBilinmeyen komut! Yardım i\u00e7in /guild help kullanın."
 general.no-guild: "&cHen\u00fcz hi\u00e7bir guild'e katılmadınız!"
+general.data-loading: "&eLonca verileri yükleniyor, lütfen biraz sonra tekrar deneyin."
 
 # ============ Create Guild ============
 create.usage: "&eKullanım: /guild create <guild adı> [etiket] [a\u00e7ıklama]"

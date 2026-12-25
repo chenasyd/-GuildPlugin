@@ -15,6 +15,7 @@ general.error-occurred: "&cエラーが発生しました: {error}"
 general.service-error: "&cギルドサービスが初期化されていません！"
 general.unknown-command: "&c不明なコマンドです！ /guild help でヘルプを表示。"
 general.no-guild: "&cまだどのギルドにも加入していません！"
+general.data-loading: "&eギルドデータを読み込み中です。しばらくしてからもう一度お試しください。"
 
 # ============ Create Guild ============
 create.usage: "&e使用方法: /guild create <ギルド名> [タグ] [説明]"

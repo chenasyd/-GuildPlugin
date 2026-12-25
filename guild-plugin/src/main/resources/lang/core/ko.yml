@@ -15,6 +15,7 @@ general.error-occurred: "&c오류가 발생했습니다: {error}"
 general.service-error: "&c길드 서비스가 초기화되지 않았습니다!"
 general.unknown-command: "&c알 수 없는 명령어입니다! /guild help 로 도움말을 확인하세요."
 general.no-guild: "&c아직 어떤 길드에도 가입하지 않았습니다!"
+general.data-loading: "&e길드 데이터를 불러오는 중입니다. 잠시 후 다시 시도해 주세요."
 
 # ============ Create Guild ============
 create.usage: "&e사용법: /guild create <길드 이름> [태그] [설명]"

@@ -15,6 +15,7 @@ general.error-occurred: "&cEtt fel uppstod: {error}"
 general.service-error: "&cGilletj\u00e4nsten \u00e4r inte initierad!"
 general.unknown-command: "&cOk\u00e4nt kommando! Anv\u00e4nd /guild help f\u00f6r hj\u00e4lp."
 general.no-guild: "&cDu har inte g\u00e5tt med i n\u00e5got gille \u00e4nnu!"
+general.data-loading: "&eGilledata laddas, försök igen om en stund."
 
 # ============ Create Guild ============
 create.usage: "&eAnv\u00e4ndning: /guild create <gillenamn> [tagg] [beskrivning]"

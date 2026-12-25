@@ -15,6 +15,7 @@ general.error-occurred: "&cDo\u0161lo k chyb\u011b: {error}"
 general.service-error: "&cSlu\u017eba gildy nen\u00ed inicializov\u00e1na!"
 general.unknown-command: "&cNezn\u00e1m\u00fd p\u0159\u00edkaz! Pou\u017eijte /guild help pro n\u00e1pov\u011bdu."
 general.no-guild: "&cJe\u0161t\u011b jste se nep\u0159ipojili k \u017e\u00e1dn\u00e9 gild\u011b!"
+general.data-loading: "&eData gildy se načítají, zkuste to prosím za chvíli znovu."
 
 # ============ Create Guild ============
 create.usage: "&ePou\u017eit\u00ed: /guild create <n\u00e1zev gildy> [zna\u010dka] [popis]"

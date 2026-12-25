@@ -15,6 +15,7 @@ general.error-occurred: "&cWystąpił błąd: {error}"
 general.service-error: "&cUsługa gildii nie została zainicjalizowana!"
 general.unknown-command: "&cNieznane polecenie! Użyj /guild help, aby uzyskać pomoc."
 general.no-guild: "&cNie dołączyłeś jeszcze do żadnej gildii!"
+general.data-loading: "&eDane gildii są ładowane, spróbuj ponownie za chwilę."
 
 # ============ Create Guild ============
 create.usage: "&eUżycie: /guild create <nazwa gildii> [tag] [opis]"

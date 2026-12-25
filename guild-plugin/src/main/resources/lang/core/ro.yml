@@ -15,6 +15,7 @@ general.error-occurred: "&cA ap\u0103rut o eroare: {error}"
 general.service-error: "&cServiciul de bresle nu este ini\u021bializat!"
 general.unknown-command: "&cComand\u0103 necunoscut\u0103! Folosi\u021bi /guild help pentru ajutor."
 general.no-guild: "&cNu v-a\u021bi al\u0103turat niciunei bresle \u00eenc\u0103!"
+general.data-loading: "&eDatele breslei se încarcă, încercați din nou peste un moment."
 
 # ============ Create Guild ============
 create.usage: "&eUtilizare: /guild create <numele breslei> [etichet\u0103] [descriere]"
