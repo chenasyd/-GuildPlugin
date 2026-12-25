@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Guild 插件 PlaceholderAPI 扩展（identifier = {@code guild}）。
  * <p>
- * 通过 {@link GuildPlayerDataCache} 降低主线程同步 JDBC 频率。
+ * 通过 {@link GuildPlayerDataCache} 在主线程只读快照，避免 PlaceholderAPI 阻塞服务器线程。
  */
 public class GuildPlaceholderExpansion extends PlaceholderExpansion {
 
@@ -59,16 +59,9 @@ public class GuildPlaceholderExpansion extends PlaceholderExpansion {
     private GuildPlayerDataCache.Snapshot snap(Player player) {
         GuildPlayerDataCache cache = plugin.getGuildPlayerDataCache();
         if (cache != null) {
-            return cache.get(player.getUniqueId());
+            return cache.getForHotPath(player.getUniqueId());
         }
-        // Fallback without cache
-        try {
-            Guild g = guildService.getPlayerGuild(player.getUniqueId());
-            GuildMember m = guildService.getGuildMember(player.getUniqueId());
-            return new GuildPlayerDataCache.Snapshot(g, m, null, null, System.currentTimeMillis());
-        } catch (Exception e) {
-            return new GuildPlayerDataCache.Snapshot(null, null, null, null, 0L);
-        }
+        return GuildPlayerDataCache.empty();
     }
 
     @Override

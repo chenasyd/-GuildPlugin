@@ -63,6 +63,11 @@ public class PlayerListener implements Listener {
             plugin.getFileLogger().logSystem(detail);
         }
 
+        // 预热占位符缓存，避免计分板首次解析时在主线程等待 JDBC
+        if (plugin.getGuildPlayerDataCache() != null) {
+            plugin.getGuildPlayerDataCache().refreshAsync(player.getUniqueId());
+        }
+
         // 检查公会战争状态
         checkWarStatus(player);
         
@@ -109,6 +114,9 @@ public class PlayerListener implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        if (plugin.getGuildPlayerDataCache() != null) {
+            plugin.getGuildPlayerDataCache().invalidate(uuid);
+        }
         // 清理聊天模式
         chatManager.removePlayer(uuid);
         // 清理玩家的GUI状态

@@ -8,12 +8,15 @@ import com.guild.services.GuildService;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Short-TTL cache to cut sync JDBC on PlaceholderAPI / permission / GUI hot paths.
  * <p>
  * Invalidate via {@link #invalidate(UUID)} on membership changes
  * ({@code PermissionManager.updatePlayerPermissions} already does this).
+ * PlaceholderAPI and other main-thread callers must use {@link #getForHotPath(UUID)}
+ * so a cache miss never {@code join()}s JDBC on the server thread.
  */
 public final class GuildPlayerDataCache {
 
@@ -47,6 +50,9 @@ public final class GuildPlayerDataCache {
     private final ConcurrentHashMap<UUID, Snapshot> cache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Boolean> contributionLoading = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, Boolean> memberCountLoading = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Boolean> snapshotLoading = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Integer> loadGeneration = new ConcurrentHashMap<>();
+    private final AtomicInteger epoch = new AtomicInteger();
     /** Prevent recursive load when GuildService sync wrappers consult this cache. */
     private final ThreadLocal<Boolean> loading = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
@@ -59,12 +65,17 @@ public final class GuildPlayerDataCache {
         if (playerUuid == null) return;
         cache.remove(playerUuid);
         contributionLoading.remove(playerUuid);
+        snapshotLoading.remove(playerUuid);
+        loadGeneration.merge(playerUuid, 1, Integer::sum);
     }
 
     public void invalidateAll() {
+        epoch.incrementAndGet();
         cache.clear();
         contributionLoading.clear();
         memberCountLoading.clear();
+        snapshotLoading.clear();
+        loadGeneration.replaceAll((uuid, gen) -> gen + 1);
     }
 
     /** Return cached snapshot only if still within TTL; never hits JDBC. */
@@ -77,8 +88,73 @@ public final class GuildPlayerDataCache {
     }
 
     /**
+     * Main-thread / PlaceholderAPI snapshot. Never blocks on JDBC.
+     * Returns a fresh snapshot when present, otherwise a stale snapshot (if any)
+     * and schedules a background reload.
+     */
+    public Snapshot getForHotPath(UUID playerUuid) {
+        if (playerUuid == null) return empty();
+        Snapshot present = getIfPresent(playerUuid);
+        if (present != null) {
+            maybeRefreshContributionAsync(playerUuid, present);
+            maybeRefreshMemberCountAsync(playerUuid, present);
+            return present;
+        }
+
+        Snapshot stale = cache.get(playerUuid);
+        refreshAsync(playerUuid);
+        if (stale != null) {
+            maybeRefreshContributionAsync(playerUuid, stale);
+            maybeRefreshMemberCountAsync(playerUuid, stale);
+            return stale;
+        }
+        return empty();
+    }
+
+    /**
+     * Load guild+member off-thread and populate the cache. Coalesces in-flight
+     * requests for the same player. Safe to call from the main thread.
+     */
+    public void refreshAsync(UUID playerUuid) {
+        if (playerUuid == null) return;
+        if (getIfPresent(playerUuid) != null) return;
+        if (snapshotLoading.putIfAbsent(playerUuid, Boolean.TRUE) != null) return;
+
+        GuildService gs = plugin.getGuildService();
+        if (gs == null) {
+            snapshotLoading.remove(playerUuid);
+            return;
+        }
+
+        int startEpoch = epoch.get();
+        int startGen = loadGeneration.getOrDefault(playerUuid, 0);
+        try {
+            CompletableFuture<Guild> guildFut = gs.getPlayerGuildAsync(playerUuid);
+            CompletableFuture<GuildMember> memberFut = gs.getGuildMemberAsync(playerUuid);
+            guildFut.thenCombine(memberFut, (guild, member) -> {
+                if (!isCurrentLoad(playerUuid, startEpoch, startGen)) {
+                    return null;
+                }
+                long now = System.currentTimeMillis();
+                Snapshot prev = cache.get(playerUuid);
+                Snapshot snap = new Snapshot(guild, member,
+                        prev != null ? prev.contributionNet : null,
+                        prev != null ? prev.memberCount : null,
+                        now);
+                cache.put(playerUuid, snap);
+                maybeRefreshContributionAsync(playerUuid, snap);
+                maybeRefreshMemberCountAsync(playerUuid, snap);
+                return snap;
+            }).whenComplete((snap, err) -> snapshotLoading.remove(playerUuid));
+        } catch (Exception e) {
+            snapshotLoading.remove(playerUuid);
+        }
+    }
+
+    /**
      * Load-through snapshot. Uses async JDBC once (both guild+member), not sync wrappers,
      * so {@link com.guild.services.GuildService#getPlayerGuild} can safely prefer this cache.
+     * Blocks the calling thread; do not use from PlaceholderAPI or other main-thread hot paths.
      */
     public Snapshot get(UUID playerUuid) {
         if (playerUuid == null) return empty();
@@ -126,6 +202,11 @@ public final class GuildPlayerDataCache {
 
     public GuildMember getMember(UUID playerUuid) {
         return get(playerUuid).member;
+    }
+
+    private boolean isCurrentLoad(UUID playerUuid, int startEpoch, int startGen) {
+        return epoch.get() == startEpoch
+                && loadGeneration.getOrDefault(playerUuid, 0) == startGen;
     }
 
     private void maybeRefreshContributionAsync(UUID playerUuid, Snapshot snap) {
@@ -183,7 +264,7 @@ public final class GuildPlayerDataCache {
         });
     }
 
-    private static Snapshot empty() {
+    public static Snapshot empty() {
         return new Snapshot(null, null, null, null, 0L);
     }
 }
