@@ -100,39 +100,31 @@ public class PermissionManager {
     }
     
     /**
-     * 获取玩家权限
+     * 获取玩家权限。主线程只读缓存快照；快照尚未就绪时返回默认权限且不写入缓存。
      */
     private PlayerPermissions getPlayerPermissions(UUID playerUuid) {
-        return playerPermissions.computeIfAbsent(playerUuid, uuid -> {
-            PlayerPermissions resolved = new PlayerPermissions();
-            GuildMember.Role role = null;
-            var cache = plugin.getGuildPlayerDataCache();
-            if (cache != null) {
-                var snap = cache.get(uuid);
-                if (snap.member != null) {
-                    role = snap.member.getRole();
-                }
-            } else {
-                GuildService guildService = plugin.getServiceContainer().get(GuildService.class);
-                if (guildService != null) {
-                    Guild guild = guildService.getPlayerGuild(uuid);
-                    if (guild != null) {
-                        GuildMember member = guildService.getGuildMember(uuid);
-                        if (member != null) {
-                            role = member.getRole();
-                        }
-                    }
-                }
-            }
-            RolePermissions rp = resolveRolePermissions(role);
-            resolved.setCanCreateGuild(rp.canCreate);
-            resolved.setCanInviteMembers(rp.canInvite);
-            resolved.setCanKickMembers(rp.canKick);
-            resolved.setCanDeleteGuild(rp.canDelete);
-            resolved.setCanPromoteMembers(rp.canPromote);
-            resolved.setCanDemoteMembers(rp.canDemote);
-            return resolved;
-        });
+        PlayerPermissions cached = playerPermissions.get(playerUuid);
+        if (cached != null) {
+            return cached;
+        }
+        MembershipLookup lookup = lookupMembership(playerUuid);
+        PlayerPermissions resolved = toPlayerPermissions(lookup.role);
+        if (lookup.ready) {
+            playerPermissions.put(playerUuid, resolved);
+        }
+        return resolved;
+    }
+
+    private PlayerPermissions toPlayerPermissions(GuildMember.Role role) {
+        PlayerPermissions resolved = new PlayerPermissions();
+        RolePermissions rp = resolveRolePermissions(role);
+        resolved.setCanCreateGuild(rp.canCreate);
+        resolved.setCanInviteMembers(rp.canInvite);
+        resolved.setCanKickMembers(rp.canKick);
+        resolved.setCanDeleteGuild(rp.canDelete);
+        resolved.setCanPromoteMembers(rp.canPromote);
+        resolved.setCanDemoteMembers(rp.canDemote);
+        return resolved;
     }
 
     private RolePermissions resolveRolePermissions(GuildMember.Role role) {
@@ -295,19 +287,48 @@ public class PermissionManager {
         if (!hasPermission(player, "guild.create")) {
             return false;
         }
-        return !isInGuildCached(player.getUniqueId());
+        MembershipLookup lookup = lookupMembership(player.getUniqueId());
+        return lookup.ready && !lookup.inGuild;
     }
 
     private boolean isInGuildCached(UUID playerUuid) {
+        MembershipLookup lookup = lookupMembership(playerUuid);
+        return lookup.ready && lookup.inGuild;
+    }
+
+    /**
+     * Resolve guild membership without blocking the calling thread when the player cache exists.
+     * Unloaded snapshots are treated as unknown: deny create/invite until the async load finishes.
+     */
+    private MembershipLookup lookupMembership(UUID playerUuid) {
         var cache = plugin.getGuildPlayerDataCache();
         if (cache != null) {
-            return cache.get(playerUuid).guild != null;
+            var snap = cache.getForHotPath(playerUuid);
+            if (!snap.isLoaded()) {
+                return MembershipLookup.unknown();
+            }
+            GuildMember.Role role = snap.member != null ? snap.member.getRole() : null;
+            return new MembershipLookup(true, snap.guild != null, role);
         }
         GuildService guildService = plugin.getServiceContainer().get(GuildService.class);
         if (guildService == null) {
-            return false;
+            return MembershipLookup.unknown();
         }
-        return guildService.getPlayerGuild(playerUuid) != null;
+        Guild guild = guildService.getPlayerGuild(playerUuid);
+        GuildMember.Role role = null;
+        if (guild != null) {
+            GuildMember member = guildService.getGuildMember(playerUuid);
+            if (member != null) {
+                role = member.getRole();
+            }
+        }
+        return new MembershipLookup(true, guild != null, role);
+    }
+
+    private record MembershipLookup(boolean ready, boolean inGuild, GuildMember.Role role) {
+        static MembershipLookup unknown() {
+            return new MembershipLookup(false, false, null);
+        }
     }
     
     /**

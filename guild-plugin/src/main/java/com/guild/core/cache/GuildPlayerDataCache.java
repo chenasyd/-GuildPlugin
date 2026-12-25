@@ -43,6 +43,11 @@ public final class GuildPlayerDataCache {
         public Snapshot withMemberCount(Integer count) {
             return new Snapshot(guild, member, contributionNet, count, loadedAtMs);
         }
+
+        /** {@code false} for the empty placeholder used before the first successful load. */
+        public boolean isLoaded() {
+            return loadedAtMs != 0L;
+        }
     }
 
     private final GuildPlugin plugin;
