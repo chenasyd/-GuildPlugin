@@ -26,6 +26,7 @@ public class GuildPlaceholderExpansion extends PlaceholderExpansion {
     private final GuildService guildService;
 
     private final ConcurrentHashMap<String, CachedWarRow> warCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Boolean> warLoading = new ConcurrentHashMap<>();
     private static final long WAR_TTL_MS = 5_000L;
 
     private record CachedWarRow(WarSeasonService.SeasonRow row, String season, long at) {}
@@ -239,8 +240,16 @@ public class GuildPlaceholderExpansion extends PlaceholderExpansion {
                 row = cached.row;
                 season = cached.season;
             } else {
-                row = plugin.getWarSeasonService().getGuildStats(guild.getId(), season);
-                warCache.put(key, new CachedWarRow(row, season, now));
+                refreshWarStatsAsync(key, guild.getId(), season);
+                if (cached != null) {
+                    row = cached.row;
+                    season = cached.season;
+                } else {
+                    return "season".equalsIgnoreCase(args[1]) ? season : "0";
+                }
+            }
+            if (row == null) {
+                return "season".equalsIgnoreCase(args[1]) ? season : "0";
             }
             return switch (args[1].toLowerCase()) {
                 case "wins" -> String.valueOf(row.wins());
@@ -253,6 +262,25 @@ public class GuildPlaceholderExpansion extends PlaceholderExpansion {
             };
         } catch (Exception e) {
             return "0";
+        }
+    }
+
+    private void refreshWarStatsAsync(String key, int guildId, String season) {
+        if (warLoading.putIfAbsent(key, Boolean.TRUE) != null) {
+            return;
+        }
+        try {
+            plugin.getWarSeasonService().getGuildStatsAsync(guildId, season).whenComplete((row, err) -> {
+                try {
+                    if (err == null && row != null) {
+                        warCache.put(key, new CachedWarRow(row, season, System.currentTimeMillis()));
+                    }
+                } finally {
+                    warLoading.remove(key);
+                }
+            });
+        } catch (Exception e) {
+            warLoading.remove(key);
         }
     }
 

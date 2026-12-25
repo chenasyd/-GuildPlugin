@@ -25,17 +25,18 @@ class GuildQueryService extends GuildServiceSupport {
     }
     
     /**
-     * 获取玩家公会 (同步包装器；优先短 TTL 缓存)
+     * 获取玩家公会 (同步包装器；优先短 TTL 缓存)。
+     * 已有快照（含过期）时立即返回并后台刷新；仅首次加载才阻塞等待 JDBC。
      */
     public Guild getPlayerGuild(UUID playerUuid) {
         try {
             var cache = ctx.plugin.getGuildPlayerDataCache();
             if (cache != null) {
-                var hit = cache.getIfPresent(playerUuid);
-                if (hit != null) {
-                    return hit.guild;
+                var snap = cache.getForHotPath(playerUuid);
+                if (snap.isLoaded()) {
+                    return snap.guild;
                 }
-                // Load-through populates guild+member in one round-trip pair.
+                // First load after join/invalidate: callers still need authoritative data.
                 return cache.getGuild(playerUuid);
             }
             return getPlayerGuildAsync(playerUuid).get();
@@ -53,15 +54,16 @@ class GuildQueryService extends GuildServiceSupport {
     }
     
     /**
-     * 获取公会成员 (同步包装器；优先短 TTL 缓存)
+     * 获取公会成员 (同步包装器；优先短 TTL 缓存)。
+     * 已有快照（含过期）时立即返回并后台刷新；仅首次加载才阻塞等待 JDBC。
      */
     public GuildMember getGuildMember(UUID playerUuid) {
         try {
             var cache = ctx.plugin.getGuildPlayerDataCache();
             if (cache != null) {
-                var hit = cache.getIfPresent(playerUuid);
-                if (hit != null) {
-                    return hit.member;
+                var snap = cache.getForHotPath(playerUuid);
+                if (snap.isLoaded()) {
+                    return snap.member;
                 }
                 return cache.getMember(playerUuid);
             }

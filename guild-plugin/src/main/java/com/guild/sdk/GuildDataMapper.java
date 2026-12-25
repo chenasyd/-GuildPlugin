@@ -91,7 +91,7 @@ public final class GuildDataMapper {
         try {
             var cache = plugin.getGuildPlayerDataCache();
             if (cache != null) {
-                var snap = cache.get(member.getPlayerUuid());
+                var snap = cache.getForHotPath(member.getPlayerUuid());
                 if (snap.contributionNet != null) {
                     contribution = snap.contributionNet;
                 }
