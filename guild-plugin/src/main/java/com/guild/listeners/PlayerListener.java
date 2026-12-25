@@ -115,7 +115,7 @@ public class PlayerListener implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         if (plugin.getGuildPlayerDataCache() != null) {
-            plugin.getGuildPlayerDataCache().invalidate(uuid);
+            plugin.getGuildPlayerDataCache().evict(uuid);
         }
         // 清理聊天模式
         chatManager.removePlayer(uuid);

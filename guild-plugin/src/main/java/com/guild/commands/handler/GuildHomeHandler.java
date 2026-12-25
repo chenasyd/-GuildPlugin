@@ -64,6 +64,10 @@ public class GuildHomeHandler implements GuildSubCommandHandler {
                     return;
                 }
 
+                if (!SubCommandErrors.requireMembershipReady(ctx, player)) {
+                    return;
+                }
+
                 // 校验玩家是否为公会成员
                 com.guild.models.GuildMember member = ctx.guildService().getGuildMember(player.getUniqueId());
                 if (member == null) {

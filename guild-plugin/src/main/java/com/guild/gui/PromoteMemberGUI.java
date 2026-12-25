@@ -112,6 +112,9 @@ public class PromoteMemberGUI extends AbstractPagedMemberGUI {
 
     @Override
     protected void onMemberSelected(Player player, GuildMember member) {
+        if (!com.guild.core.cache.PlayerMembershipGate.promptIfLoading(plugin, player)) {
+            return;
+        }
         GuildMember executor = plugin.getGuildService().getGuildMember(player.getUniqueId());
         if (executor == null || executor.getGuildId() != guild.getId() || !plugin.getMembershipRules().canPromote(executor)) {
             player.sendMessage(ColorUtils.colorize(languageManager.getGuiMessage(player,

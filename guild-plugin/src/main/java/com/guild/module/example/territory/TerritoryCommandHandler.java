@@ -111,6 +111,9 @@ public final class TerritoryCommandHandler {
             return;
         }
 
+        if (!com.guild.core.cache.PlayerMembershipGate.promptIfLoading(context.getPlugin(), player)) {
+            return;
+        }
         Guild guild = context.getPlugin().getGuildService().getPlayerGuild(player.getUniqueId());
         if (guild == null) {
             texts.send(player, "module.territory.not-in-guild",
@@ -221,6 +224,9 @@ public final class TerritoryCommandHandler {
             return;
         }
 
+        if (!com.guild.core.cache.PlayerMembershipGate.promptIfLoading(context.getPlugin(), player)) {
+            return;
+        }
         Guild guild = context.getPlugin().getGuildService().getPlayerGuild(player.getUniqueId());
         if (guild == null) {
             texts.send(player, "module.territory.not-in-guild",
@@ -261,6 +267,9 @@ public final class TerritoryCommandHandler {
             return;
         }
 
+        if (!com.guild.core.cache.PlayerMembershipGate.promptIfLoading(context.getPlugin(), player)) {
+            return;
+        }
         GuildMember member = context.getPlugin().getGuildService().getGuildMember(player.getUniqueId());
         if (member == null) {
             texts.send(player, "module.territory.not-in-guild",
@@ -389,6 +398,9 @@ public final class TerritoryCommandHandler {
 
     private void handleGui(Player player) {
         if (!checkPermission(player, "guild.territory.info")) {
+            return;
+        }
+        if (!com.guild.core.cache.PlayerMembershipGate.promptIfLoading(context.getPlugin(), player)) {
             return;
         }
         Guild guild = context.getPlugin().getGuildService().getPlayerGuild(player.getUniqueId());

@@ -15,6 +15,9 @@ public class GuildChatHandler implements GuildSubCommandHandler {
 
                 // /guild chat <消息> — 直接发送一条公会消息（不切换模式）
                 if (args.length > 1) {
+                    if (!SubCommandErrors.requireMembershipReady(ctx, player)) {
+                        return;
+                    }
                     StringBuilder sb = new StringBuilder();
                     for (int i = 1; i < args.length; i++) {
                         if (i > 1) sb.append(" ");

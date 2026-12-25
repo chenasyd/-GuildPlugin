@@ -127,19 +127,79 @@ class GuildPlayerDataCacheTest {
 
     @Test
     void invalidate_dropsCompletedLoadAfterMembershipChange() {
+        CompletableFuture<Guild> firstGuild = new CompletableFuture<>();
+        CompletableFuture<GuildMember> firstMember = new CompletableFuture<>();
+        when(guildService.getPlayerGuildAsync(playerUuid)).thenReturn(firstGuild);
+        when(guildService.getGuildMemberAsync(playerUuid)).thenReturn(firstMember);
+
+        cache.refreshAsync(playerUuid);
+
+        CompletableFuture<Guild> secondGuild = new CompletableFuture<>();
+        CompletableFuture<GuildMember> secondMember = new CompletableFuture<>();
+        when(guildService.getPlayerGuildAsync(playerUuid)).thenReturn(secondGuild);
+        when(guildService.getGuildMemberAsync(playerUuid)).thenReturn(secondMember);
+
+        cache.invalidate(playerUuid);
+
+        firstGuild.complete(guild);
+        firstMember.complete(member);
+        sleepQuietly(80L);
+        assertNull(cache.getIfPresent(playerUuid));
+        assertTrue(cache.isDirty(playerUuid));
+
+        Guild nextGuild = new Guild("Beta", "BET", "desc", UUID.randomUUID(), "Leader");
+        nextGuild.setId(8);
+        GuildMember nextMember = new GuildMember(8, playerUuid, "Steve", GuildMember.Role.OFFICER);
+        secondGuild.complete(nextGuild);
+        secondMember.complete(nextMember);
+
+        GuildPlayerDataCache.Snapshot loaded = awaitPresent();
+        assertNotNull(loaded);
+        assertSame(nextGuild, loaded.guild);
+        assertSame(nextMember, loaded.member);
+    }
+
+    @Test
+    void invalidate_keepsStaleSnapshotForHotPath() {
+        when(guildService.getPlayerGuildAsync(playerUuid))
+                .thenReturn(CompletableFuture.completedFuture(guild));
+        when(guildService.getGuildMemberAsync(playerUuid))
+                .thenReturn(CompletableFuture.completedFuture(member));
+
+        cache.refreshAsync(playerUuid);
+        assertNotNull(awaitPresent());
+
         CompletableFuture<Guild> hangingGuild = new CompletableFuture<>();
         CompletableFuture<GuildMember> hangingMember = new CompletableFuture<>();
         when(guildService.getPlayerGuildAsync(playerUuid)).thenReturn(hangingGuild);
         when(guildService.getGuildMemberAsync(playerUuid)).thenReturn(hangingMember);
 
-        cache.refreshAsync(playerUuid);
         cache.invalidate(playerUuid);
 
-        hangingGuild.complete(guild);
-        hangingMember.complete(member);
+        long startNs = System.nanoTime();
+        GuildPlayerDataCache.Snapshot stale = cache.getForHotPath(playerUuid);
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs);
 
-        sleepQuietly(80L);
+        assertTrue(elapsedMs < 200, "dirty hot path blocked for " + elapsedMs + "ms");
+        assertSame(guild, stale.guild);
+        assertTrue(stale.isLoaded());
         assertNull(cache.getIfPresent(playerUuid));
+        assertTrue(cache.isDirty(playerUuid));
+    }
+
+    @Test
+    void evict_dropsSnapshotCompletely() {
+        when(guildService.getPlayerGuildAsync(playerUuid))
+                .thenReturn(CompletableFuture.completedFuture(guild));
+        when(guildService.getGuildMemberAsync(playerUuid))
+                .thenReturn(CompletableFuture.completedFuture(member));
+
+        cache.refreshAsync(playerUuid);
+        assertNotNull(awaitPresent());
+
+        cache.evict(playerUuid);
+        assertNull(cache.getIfPresent(playerUuid));
+        assertTrue(!cache.isDirty(playerUuid));
     }
 
     private GuildPlayerDataCache.Snapshot awaitPresent() {

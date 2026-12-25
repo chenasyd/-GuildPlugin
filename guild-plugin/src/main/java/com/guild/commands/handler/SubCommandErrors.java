@@ -1,6 +1,7 @@
 package com.guild.commands.handler;
 
 import com.guild.GuildPlugin;
+import com.guild.core.cache.PlayerMembershipGate;
 import com.guild.core.language.LanguageManager;
 import com.guild.core.utils.ColorUtils;
 import com.guild.core.utils.CompatibleScheduler;
@@ -78,6 +79,11 @@ public final class SubCommandErrors {
                                                              String messageKey, String fallback,
                                                              CompletableFuture<T> future) {
         return future.exceptionally(handleAsyncFailure(plugin, languageManager, player, operation, messageKey, fallback));
+    }
+
+    /** 游戏线程入口：成员快照未就绪时提示加载中，避免误判为未入会。 */
+    public static boolean requireMembershipReady(GuildCommandContext ctx, Player player) {
+        return PlayerMembershipGate.promptIfLoading(ctx.plugin(), player);
     }
 
     /** 在后台线程执行业务逻辑，同步异常时结构化日志 + 通知玩家。 */

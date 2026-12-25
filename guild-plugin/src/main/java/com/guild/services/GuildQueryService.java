@@ -1,5 +1,6 @@
 package com.guild.services;
 
+import com.guild.core.utils.CompatibleScheduler;
 import com.guild.models.Guild;
 import com.guild.models.GuildApplication;
 import com.guild.models.GuildInvitation;
@@ -26,23 +27,44 @@ class GuildQueryService extends GuildServiceSupport {
     
     /**
      * 获取玩家公会 (同步包装器；优先短 TTL 缓存)。
-     * 已有快照（含过期）时立即返回并后台刷新；仅首次加载才阻塞等待 JDBC。
+     * 游戏线程只读快照；未就绪或刚失效时，仅异步线程会等待权威 JDBC。
      */
     public Guild getPlayerGuild(UUID playerUuid) {
         try {
             var cache = ctx.plugin.getGuildPlayerDataCache();
             if (cache != null) {
                 var snap = cache.getForHotPath(playerUuid);
-                if (snap.isLoaded()) {
+                if (snap.isLoaded() && !cache.isDirty(playerUuid)) {
                     return snap.guild;
                 }
-                // First load after join/invalidate: callers still need authoritative data.
-                return cache.getGuild(playerUuid);
+                if (CompatibleScheduler.mayBlockOnDatabase()) {
+                    return cache.getGuild(playerUuid);
+                }
+                return snap.isLoaded() ? snap.guild : null;
+            }
+            if (!CompatibleScheduler.mayBlockOnDatabase()) {
+                return getPlayerGuildAsync(playerUuid).getNow(null);
             }
             return getPlayerGuildAsync(playerUuid).get();
         } catch (Exception e) {
             ctx.logger.severe("Exception fetching player guild: " + e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * 快照已加载且未因成员变更标脏。写操作在游戏线程上应先检查此项。
+     */
+    public boolean isPlayerMembershipReady(UUID playerUuid) {
+        try {
+            var cache = ctx.plugin.getGuildPlayerDataCache();
+            if (cache == null) {
+                return true;
+            }
+            var snap = cache.getForHotPath(playerUuid);
+            return snap.isLoaded() && !cache.isDirty(playerUuid);
+        } catch (Exception e) {
+            return false;
         }
     }
     
@@ -55,17 +77,23 @@ class GuildQueryService extends GuildServiceSupport {
     
     /**
      * 获取公会成员 (同步包装器；优先短 TTL 缓存)。
-     * 已有快照（含过期）时立即返回并后台刷新；仅首次加载才阻塞等待 JDBC。
+     * 游戏线程只读快照；未就绪或刚失效时，仅异步线程会等待权威 JDBC。
      */
     public GuildMember getGuildMember(UUID playerUuid) {
         try {
             var cache = ctx.plugin.getGuildPlayerDataCache();
             if (cache != null) {
                 var snap = cache.getForHotPath(playerUuid);
-                if (snap.isLoaded()) {
+                if (snap.isLoaded() && !cache.isDirty(playerUuid)) {
                     return snap.member;
                 }
-                return cache.getMember(playerUuid);
+                if (CompatibleScheduler.mayBlockOnDatabase()) {
+                    return cache.getMember(playerUuid);
+                }
+                return snap.isLoaded() ? snap.member : null;
+            }
+            if (!CompatibleScheduler.mayBlockOnDatabase()) {
+                return getGuildMemberAsync(playerUuid).getNow(null);
             }
             return getGuildMemberAsync(playerUuid).get();
         } catch (Exception e) {

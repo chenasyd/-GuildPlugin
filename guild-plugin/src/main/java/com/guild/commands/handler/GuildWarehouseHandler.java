@@ -18,6 +18,10 @@ public class GuildWarehouseHandler implements GuildSubCommandHandler {
                     return;
                 }
 
+                if (!SubCommandErrors.requireMembershipReady(ctx, player)) {
+                    return;
+                }
+
                 Guild guild = ctx.guildService().getPlayerGuild(player.getUniqueId());
                 if (guild == null) {
                     player.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(player, "general.no-guild",

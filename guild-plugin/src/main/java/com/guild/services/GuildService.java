@@ -172,6 +172,10 @@ public class GuildService extends GuildServiceSupport {
         return ctx.queries.getGuildMember(playerUuid);
     }
 
+    public boolean isPlayerMembershipReady(UUID playerUuid) {
+        return ctx.queries.isPlayerMembershipReady(playerUuid);
+    }
+
     public CompletableFuture<Integer> getGuildMemberCountAsync(int guildId) {
         return ctx.queries.getGuildMemberCountAsync(guildId);
     }

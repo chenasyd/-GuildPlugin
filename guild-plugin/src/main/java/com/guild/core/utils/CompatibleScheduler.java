@@ -315,6 +315,30 @@ public class CompatibleScheduler {
     }
 
     /**
+     * JDBC {@code join()} is allowed only off game/tick threads.
+     * Unit tests without a Bukkit server may block.
+     */
+    public static boolean mayBlockOnDatabase() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return true;
+            }
+            if (isPrimaryThread()) {
+                return false;
+            }
+            if (ServerUtils.isFolia()) {
+                String name = Thread.currentThread().getName();
+                if (name.contains("Region Scheduler") || name.contains("Tick Thread")) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /**
      * 检查是否在主线程
      */
     public static boolean isPrimaryThread() {

@@ -15,6 +15,7 @@ general.error-occurred: "&c发生错误：{error}"
 general.service-error: "&c公会服务未初始化！"
 general.unknown-command: "&c未知命令！使用 /guild help 查看帮助。"
 general.no-guild: "&c您还没有加入任何公会！"
+general.data-loading: "&e公会数据加载中，请稍后再试。"
 
 # ============ 创建公会 ============
 create.usage: "&e用法: /guild create <公会名称> [标签] [描述]"

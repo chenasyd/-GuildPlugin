@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -85,6 +86,46 @@ class GuildQueryServiceHotPathTest {
         assertSame(guild, staleGuild);
         assertSame(member, staleMember);
         assertEquals(GuildMember.Role.OFFICER, staleMember.getRole());
+    }
+
+    @Test
+    void dirtySnapshot_waitsForAuthoritativeReloadOffGameThread() {
+        stubAsyncMembership(CompletableFuture.completedFuture(guild),
+                CompletableFuture.completedFuture(member));
+        assertSame(guild, guildService.getPlayerGuild(playerUuid));
+
+        CompletableFuture<Guild> hangingGuild = new CompletableFuture<>();
+        CompletableFuture<GuildMember> hangingMember = new CompletableFuture<>();
+        stubAsyncMembership(hangingGuild, hangingMember);
+
+        cache.invalidate(playerUuid);
+        assertFalse(guildService.isPlayerMembershipReady(playerUuid));
+
+        Guild nextGuild = new Guild("Beta", "BET", "desc", UUID.randomUUID(), "Leader");
+        nextGuild.setId(12);
+        GuildMember nextMember = new GuildMember(12, playerUuid, "Steve", GuildMember.Role.MEMBER);
+        hangingGuild.complete(nextGuild);
+        hangingMember.complete(nextMember);
+
+        Guild loaded = awaitGuild();
+        assertSame(nextGuild, loaded);
+        assertTrue(guildService.isPlayerMembershipReady(playerUuid));
+        assertSame(nextMember, guildService.getGuildMember(playerUuid));
+    }
+
+    private Guild awaitGuild() {
+        for (int i = 0; i < 50; i++) {
+            if (guildService.isPlayerMembershipReady(playerUuid)) {
+                return guildService.getPlayerGuild(playerUuid);
+            }
+            try {
+                Thread.sleep(20L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return guildService.getPlayerGuild(playerUuid);
     }
 
     private void stubAsyncMembership(CompletableFuture<Guild> guildFut,

@@ -175,6 +175,9 @@ public class MemberGuildGUI implements GUI {
     // ==================== 业务逻辑 ====================
 
     private void handleHomeTeleport(Player player) {
+        if (!com.guild.core.cache.PlayerMembershipGate.promptIfLoading(plugin, player)) {
+            return;
+        }
         GuildMember member = plugin.getGuildService().getGuildMember(player.getUniqueId());
         if (member == null) {
             String msg = languageManager.getGuiMessage(player, "gui.common.no-permission", "&cInsufficient permission");

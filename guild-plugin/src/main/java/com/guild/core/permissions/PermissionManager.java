@@ -298,13 +298,13 @@ public class PermissionManager {
 
     /**
      * Resolve guild membership without blocking the calling thread when the player cache exists.
-     * Unloaded snapshots are treated as unknown: deny create/invite until the async load finishes.
+     * Unloaded or dirty snapshots are treated as unknown: deny create/invite until the async load finishes.
      */
     private MembershipLookup lookupMembership(UUID playerUuid) {
         var cache = plugin.getGuildPlayerDataCache();
         if (cache != null) {
             var snap = cache.getForHotPath(playerUuid);
-            if (!snap.isLoaded()) {
+            if (!snap.isLoaded() || cache.isDirty(playerUuid)) {
                 return MembershipLookup.unknown();
             }
             GuildMember.Role role = snap.member != null ? snap.member.getRole() : null;
