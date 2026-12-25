@@ -105,27 +105,38 @@ public class EconomyManager {
         if (!isVaultAvailable()) {
             return String.format("%.2f", amount);
         }
-        return economy.format(amount);
+        String formatted = economy.format(amount);
+        return formatted != null ? formatted : String.format("%.2f", amount);
     }
     
     /**
-     * 获取货币名称
+     * 获取货币名称。部分 Vault 实现会返回 null，这里回退到可用名称。
      */
     public String getCurrencyName() {
         if (!isVaultAvailable()) {
             return "Coins";
         }
-        return economy.currencyNamePlural();
+        return firstNonBlank(economy.currencyNamePlural(), economy.currencyNameSingular(), "Coins");
     }
     
     /**
-     * 获取货币单数名称
+     * 获取货币单数名称。部分 Vault 实现会返回 null，这里回退到可用名称。
      */
     public String getCurrencyNameSingular() {
         if (!isVaultAvailable()) {
             return "Coin";
         }
-        return economy.currencyNameSingular();
+        return firstNonBlank(economy.currencyNameSingular(), economy.currencyNamePlural(), "Coin");
+    }
+
+    private static String firstNonBlank(String primary, String secondary, String fallback) {
+        if (primary != null && !primary.isBlank()) {
+            return primary;
+        }
+        if (secondary != null && !secondary.isBlank()) {
+            return secondary;
+        }
+        return fallback;
     }
     
     /**

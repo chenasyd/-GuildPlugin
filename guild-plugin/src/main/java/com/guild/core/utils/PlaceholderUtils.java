@@ -90,19 +90,25 @@ public class PlaceholderUtils {
             .replace("{guild_upgrade_cost}", getUpgradeCost(guild.getLevel()));
 
         String currencyName = "Coins";
+        String currencyNameSingular = "Coin";
         try {
             GuildPlugin p = GuildPlugin.getInstance();
+            if (p != null && p.getLanguageManager() != null) {
+                currencyName = firstNonBlank(
+                        p.getLanguageManager().getCoreMessage("economy.currency-name", "Coins"),
+                        "Coins");
+                currencyNameSingular = currencyName;
+            }
             if (p != null && p.getEconomyManager() != null && p.getEconomyManager().isVaultAvailable()) {
-                currencyName = p.getEconomyManager().getCurrencyName();
-            } else if (p != null && p.getLanguageManager() != null) {
-                currencyName = p.getLanguageManager().getCoreMessage(
-                        "economy.currency-name", "Coins");
+                currencyName = firstNonBlank(p.getEconomyManager().getCurrencyName(), currencyName);
+                currencyNameSingular = firstNonBlank(
+                        p.getEconomyManager().getCurrencyNameSingular(), currencyName);
             }
         } catch (Exception ignored) {}
 
         result = result
             .replace("{guild_currency_name}", currencyName)
-            .replace("{guild_currency_name_singular}", currencyName)
+            .replace("{guild_currency_name_singular}", currencyNameSingular)
             // 兼容性变量 - 支持旧格式
             .replace("{guild_max_exp}", getNextLevelRequirement(guild.getLevel(), lang))
             .replace("{guild_exp_percentage}", getLevelProgress(guild.getLevel(), guild.getBalance()));
@@ -234,7 +240,7 @@ public class PlaceholderUtils {
      */
     private static String formatHomeLocation(Guild guild, String lang) {
         if (guild.getHomeWorld() == null) {
-            return getPlaceholderMessage(lang, "home-not-set", "None");
+            return firstNonBlank(getPlaceholderMessage(lang, "home-not-set", "None"), "None");
         }
         return String.format("%s %.1f, %.1f, %.1f", 
             guild.getHomeWorld(), guild.getHomeX(), guild.getHomeY(), guild.getHomeZ());
@@ -358,7 +364,10 @@ public class PlaceholderUtils {
         try {
             com.guild.GuildPlugin plugin = com.guild.GuildPlugin.getInstance();
             if (plugin != null && plugin.getEconomyManager() != null && plugin.getEconomyManager().isVaultAvailable()) {
-                return plugin.getEconomyManager().format(balance);
+                String formatted = plugin.getEconomyManager().format(balance);
+                if (formatted != null) {
+                    return formatted;
+                }
             }
         } catch (Exception e) {
             // 忽略错误，使用默认格式
@@ -452,7 +461,7 @@ public class PlaceholderUtils {
     private static String getPlaceholderMessage(String lang, String key, String defaultValue) {
         LanguageManager lm = resolveLanguageManager();
         if (lm != null) {
-            return lm.getCoreMessage(lang, "placeholder." + key, defaultValue);
+            return firstNonBlank(lm.getCoreMessage(lang, "placeholder." + key, defaultValue), defaultValue);
         }
         return defaultValue;
     }
@@ -466,5 +475,9 @@ public class PlaceholderUtils {
             return plugin.getLanguageManager();
         }
         return null;
+    }
+
+    private static String firstNonBlank(String value, String fallback) {
+        return value != null && !value.isBlank() ? value : fallback;
     }
 }
