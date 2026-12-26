@@ -6,11 +6,11 @@ This guide covers developing external modules for GuildPlugin using the SDK. Mod
 
 ### Requirements
 
-| Item | Requirement |
-|:----:|:-----------:|
-| JDK | 17+ |
-| Maven | 3.6+ |
-| SDK | `com.guild:guild-sdk:1.6.7` (provided scope) |
+| Item |                 Requirement                  |
+|:----:|:--------------------------------------------:|
+| JDK |                     17+                      |
+| Maven |                     3.6+                     |
+| SDK | `com.guild:guild-sdk:1.6.8` (provided scope) |
 
 ### Project Setup
 
@@ -33,7 +33,7 @@ This guide covers developing external modules for GuildPlugin using the SDK. Mod
         <dependency>
             <groupId>com.guild</groupId>
             <artifactId>guild-sdk</artifactId>
-            <version>1.6.7</version>
+            <version>1.6.8</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
