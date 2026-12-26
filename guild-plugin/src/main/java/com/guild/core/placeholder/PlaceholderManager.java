@@ -65,4 +65,8 @@ public class PlaceholderManager {
     public boolean isPlaceholderApiAvailable() {
         return placeholderApiAvailable;
     }
+
+    public GuildPlaceholderExpansion getExpansion() {
+        return placeholderExpansion;
+    }
 }

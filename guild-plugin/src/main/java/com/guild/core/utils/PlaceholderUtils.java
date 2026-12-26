@@ -53,29 +53,29 @@ public class PlaceholderUtils {
         
         String result = text
             // 公会基本信息
-            .replace("{guild_name}", guild.getName())
+            .replace("{guild_name}", nz(guild.getName()))
             // 限制标签颜色作用域：去除方括号并在末尾追加复位码，最终会由 ColorUtils.colorize() 转义
             .replace("{guild_tag}", guild.getTag() != null ? guild.getTag().replace("[", "").replace("]", "") + "&r" : "")
-            .replace("{guild_description}", guild.getDescription() != null ? guild.getDescription() : "")
+            .replace("{guild_description}", nz(guild.getDescription()))
             .replace("{guild_id}", String.valueOf(guild.getId()))
-            .replace("{guild_created_time}", guild.getCreatedAt().format(DATE_FORMATTER))
-            .replace("{guild_created_date}", guild.getCreatedAt().toLocalDate().toString())
+            .replace("{guild_created_time}", guild.getCreatedAt() != null ? guild.getCreatedAt().format(DATE_FORMATTER) : "")
+            .replace("{guild_created_date}", guild.getCreatedAt() != null ? guild.getCreatedAt().toLocalDate().toString() : "")
             
             // 公会领导信息
-            .replace("{leader_name}", guild.getLeaderName())
-            .replace("{leader_uuid}", guild.getLeaderUuid().toString())
+            .replace("{leader_name}", nz(guild.getLeaderName()))
+            .replace("{leader_uuid}", guild.getLeaderUuid() != null ? guild.getLeaderUuid().toString() : "")
             
             // 公会位置信息
-            .replace("{guild_home_world}", guild.getHomeWorld() != null ? guild.getHomeWorld() : "")
+            .replace("{guild_home_world}", nz(guild.getHomeWorld()))
             .replace("{guild_home_x}", String.valueOf(guild.getHomeX()))
             .replace("{guild_home_y}", String.valueOf(guild.getHomeY()))
             .replace("{guild_home_z}", String.valueOf(guild.getHomeZ()))
-            .replace("{guild_home_location}", formatHomeLocation(guild, lang))
+            .replace("{guild_home_location}", nz(formatHomeLocation(guild, lang)))
             
             // 玩家信息
-            .replace("{player_name}", player != null ? player.getName() : "")
-            .replace("{player_uuid}", player != null ? player.getUniqueId().toString() : "")
-            .replace("{player_display_name}", player != null ? player.getDisplayName() : "")
+            .replace("{player_name}", player != null ? nz(player.getName()) : "")
+            .replace("{player_uuid}", player != null && player.getUniqueId() != null ? player.getUniqueId().toString() : "")
+            .replace("{player_display_name}", player != null ? nz(player.getDisplayName()) : "")
             
             // 静态信息
             .replace("{guild_level}", String.valueOf(guild.getLevel()))
@@ -84,10 +84,10 @@ public class PlaceholderUtils {
             .replace("{guild_frozen}", guild.isFrozen() ? "True" : "False")
             
             // 经济相关变量 - 支持GUI配置中的变量名
-            .replace("{guild_balance_formatted}", formatBalance(guild.getBalance()))
-            .replace("{guild_next_level_requirement}", getNextLevelRequirement(guild.getLevel(), lang))
-            .replace("{guild_level_progress}", getLevelProgress(guild.getLevel(), guild.getBalance()))
-            .replace("{guild_upgrade_cost}", getUpgradeCost(guild.getLevel()));
+            .replace("{guild_balance_formatted}", nz(formatBalance(guild.getBalance())))
+            .replace("{guild_next_level_requirement}", nz(getNextLevelRequirement(guild.getLevel(), lang)))
+            .replace("{guild_level_progress}", nz(getLevelProgress(guild.getLevel(), guild.getBalance())))
+            .replace("{guild_upgrade_cost}", nz(getUpgradeCost(guild.getLevel())));
 
         String currencyName = "Coins";
         String currencyNameSingular = "Coin";
@@ -107,11 +107,11 @@ public class PlaceholderUtils {
         } catch (Exception ignored) {}
 
         result = result
-            .replace("{guild_currency_name}", currencyName)
-            .replace("{guild_currency_name_singular}", currencyNameSingular)
+            .replace("{guild_currency_name}", nz(currencyName))
+            .replace("{guild_currency_name_singular}", nz(currencyNameSingular))
             // 兼容性变量 - 支持旧格式
-            .replace("{guild_max_exp}", getNextLevelRequirement(guild.getLevel(), lang))
-            .replace("{guild_exp_percentage}", getLevelProgress(guild.getLevel(), guild.getBalance()));
+            .replace("{guild_max_exp}", nz(getNextLevelRequirement(guild.getLevel(), lang)))
+            .replace("{guild_exp_percentage}", nz(getLevelProgress(guild.getLevel(), guild.getBalance())));
 
         // 处理颜色代码
         return ColorUtils.colorize(result);
@@ -479,5 +479,9 @@ public class PlaceholderUtils {
 
     private static String firstNonBlank(String value, String fallback) {
         return value != null && !value.isBlank() ? value : fallback;
+    }
+
+    private static String nz(String value) {
+        return value != null ? value : "";
     }
 }

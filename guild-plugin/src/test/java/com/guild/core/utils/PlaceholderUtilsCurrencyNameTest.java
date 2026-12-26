@@ -67,6 +67,20 @@ class PlaceholderUtilsCurrencyNameTest {
         assertTrue(lore.contains("Coins"));
     }
 
+    @Test
+    void replaceGuildPlaceholders_nullPlayerDisplayName_doesNotThrow() {
+        Guild guild = new Guild("Alpha", "ALP", "desc", UUID.randomUUID(), "Leader");
+        guild.setId(1);
+        org.bukkit.entity.Player player = mock(org.bukkit.entity.Player.class);
+        when(player.getName()).thenReturn("Steve");
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(player.getDisplayName()).thenReturn(null);
+
+        String lore = PlaceholderUtils.replaceGuildPlaceholders("&7Tag: {guild_tag}", guild, player);
+        assertNotNull(lore);
+        assertTrue(lore.contains("ALP"));
+    }
+
     private static void setPluginInstance(GuildPlugin plugin) throws Exception {
         Field field = GuildPlugin.class.getDeclaredField("instance");
         field.setAccessible(true);

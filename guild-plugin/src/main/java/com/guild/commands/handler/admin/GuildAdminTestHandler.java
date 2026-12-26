@@ -3,9 +3,12 @@ package com.guild.commands.handler.admin;
 import com.guild.core.utils.ColorUtils;
 import com.guild.gui.AdminGuildGUI;
 import com.guild.models.GuildRelation;
+import com.guild.testing.OnlineIssueRegression;
+import com.guild.testing.RegressionCheckResult;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.List;
 import java.util.UUID;
 
 public class GuildAdminTestHandler implements GuildAdminSubCommandHandler {
@@ -16,7 +19,8 @@ public class GuildAdminTestHandler implements GuildAdminSubCommandHandler {
     public void handle(GuildAdminCommandContext ctx, CommandSender sender, String[] args) {
         if (args.length < 2) {
             String usage = ctx.languageManager().getCoreMessage("admin.test.usage", "&cUsage: /guildadmin test <test-type>");
-            String types = ctx.languageManager().getCoreMessage("admin.test.types", "&7test-type: gui, economy, relation");
+            String types = ctx.languageManager().getCoreMessage("admin.test.types",
+                    "&7test-type: gui, economy, relation, lang, papi, scenario, regression");
             sender.sendMessage(ColorUtils.colorize(usage));
             sender.sendMessage(ColorUtils.colorize(types));
             return;
@@ -147,10 +151,88 @@ public class GuildAdminTestHandler implements GuildAdminSubCommandHandler {
                 });
             }
             case "lang" -> langHandler.handle(ctx, sender, args);
+            case "papi" -> runPlayerRegression(ctx, sender, args, "papi");
+            case "scenario" -> runPlayerRegression(ctx, sender, args, "scenario");
+            case "regression" -> runPlayerRegression(ctx, sender, args, "regression");
             default -> {
-                String invalid = ctx.languageManager().getCoreMessage("admin.test.invalid-type", "&cInvalid test type! Use gui, economy, relation");
+                String invalid = ctx.languageManager().getCoreMessage("admin.test.invalid-type",
+                        "&cInvalid test type! Use gui, economy, relation, lang, papi, scenario, regression");
                 sender.sendMessage(ColorUtils.colorize(invalid));
             }
         }
+    }
+
+    private void runPlayerRegression(GuildAdminCommandContext ctx, CommandSender sender, String[] args, String mode) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
+                    "admin.test.gui-player-only", "&cThis command can only be executed by a player!")));
+            return;
+        }
+
+        List<RegressionCheckResult> results;
+        switch (mode) {
+            case "papi" -> results = OnlineIssueRegression.runPapi(
+                    ctx.plugin(), player, args.length >= 3 ? args[2] : null);
+            case "scenario" -> {
+                if (args.length < 3) {
+                    sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
+                            "admin.test.scenario.usage",
+                            "&cUsage: /guildadmin test scenario <list-gui|watchdog|loading>")));
+                    return;
+                }
+                results = switch (args[2].toLowerCase()) {
+                    case "list-gui", "listgui", "list" -> OnlineIssueRegression.runListGui(ctx.plugin(), player, true);
+                    case "watchdog" -> OnlineIssueRegression.runWatchdog(ctx.plugin(), player);
+                    case "loading" -> OnlineIssueRegression.runLoading(ctx.plugin(), player);
+                    default -> null;
+                };
+                if (results == null) {
+                    sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
+                            "admin.test.scenario.usage",
+                            "&cUsage: /guildadmin test scenario <list-gui|watchdog|loading>")));
+                    return;
+                }
+            }
+            default -> results = OnlineIssueRegression.runAll(ctx.plugin(), player, true);
+        }
+        sendResults(ctx, sender, results);
+    }
+
+    private void sendResults(GuildAdminCommandContext ctx, CommandSender sender, List<RegressionCheckResult> results) {
+        sender.sendMessage(ColorUtils.colorize(ctx.languageManager().getCoreMessage(
+                "admin.test.regression.header", "&6=== Online issue regression ===")));
+        int pass = 0;
+        int fail = 0;
+        int skip = 0;
+        int slow = 0;
+        for (RegressionCheckResult result : results) {
+            switch (result.status()) {
+                case PASS -> pass++;
+                case FAIL -> fail++;
+                case SKIP -> skip++;
+                case SLOW -> slow++;
+            }
+            String color = switch (result.status()) {
+                case PASS -> "&a";
+                case FAIL -> "&c";
+                case SKIP -> "&7";
+                case SLOW -> "&e";
+            };
+            sender.sendMessage(ColorUtils.colorize(color + result.status()
+                    + " &f" + result.name()
+                    + " &7" + nullToEmpty(result.detail())
+                    + " &8(" + result.elapsedMs() + "ms)"));
+        }
+        String summary = ctx.languageManager().getCoreMessage("admin.test.regression.summary",
+                        "&7Result: &a{pass} pass&7, &c{fail} fail&7, &e{slow} slow&7, &7{skip} skip")
+                .replace("{pass}", String.valueOf(pass))
+                .replace("{fail}", String.valueOf(fail))
+                .replace("{slow}", String.valueOf(slow))
+                .replace("{skip}", String.valueOf(skip));
+        sender.sendMessage(ColorUtils.colorize(summary));
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 }

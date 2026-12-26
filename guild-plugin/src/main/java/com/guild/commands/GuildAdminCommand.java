@@ -123,7 +123,8 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
                 }
                 case "update" -> completions.addAll(Arrays.asList("check", "download"));
                 case "relation" -> completions.addAll(Arrays.asList("list", "create", "delete", "gui"));
-                case "test" -> completions.addAll(Arrays.asList("gui", "economy", "relation", "lang"));
+                case "test" -> completions.addAll(Arrays.asList(
+                        "gui", "economy", "relation", "lang", "papi", "scenario", "regression"));
             }
         } else if (args.length == 3) {
             switch (args[0].toLowerCase()) {
@@ -147,6 +148,12 @@ public class GuildAdminCommand implements CommandExecutor, TabCompleter {
                         completions.addAll(Arrays.asList(
                                 "lookup", "files", "module-context", "force-load", "dump",
                                 "button-state", "module-reload"));
+                    } else if ("scenario".equals(args[1])) {
+                        completions.addAll(Arrays.asList("list-gui", "watchdog", "loading"));
+                    } else if ("papi".equals(args[1])) {
+                        completions.addAll(Arrays.asList(
+                                "guild_name", "guild_level", "guild_hasguild", "guild_role",
+                                "guild_membercount", "guild_war_wins", "guild_war_season"));
                     }
                 }
             }
