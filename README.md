@@ -12,6 +12,16 @@ A feature-complete Minecraft guild/faction system with economy, relations, level
 
 > Documentation: [User Guide](./Wiki/README_CN.md) | [Quick Start](./Wiki/README_EN.md) | [SDK Developer Guide](./Wiki/SDK%20Developer-Guide.md) | [GuildWorld](./Wiki/GuildWorld.md) ([EN](./Wiki/GuildWorld_EN.md)) | [GuildWar](./Wiki/GuildWar.md) ([EN](./Wiki/GuildWar_EN.md))
 
+> **Please enable anonymous telemetry if you can.** bStats only reports server software, Minecraft/plugin versions, and player counts. Player names and chat are never sent. After upgrading to 1.6.8, follow the three steps in [Telemetry](#telemetry-bstats).
+
+## What's new in 1.6.8
+
+- PlaceholderAPI, permission checks, and guild lookups no longer wait on JDBC on the game thread, fixing the watchdog freeze in #42 / #43
+- First membership load no longer blocks chat, home, warehouse, GUI, or territory actions; players see `general.data-loading` until data is ready
+- Guild list no longer throws NPE when Vault returns a null currency name (#44)
+- Guild API stays `1.6.7`; modules with `guild-api.min: 1.6.3` continue to load
+- Anonymous telemetry stays opt-in. After upgrading, please consider turning it on so compatibility work can follow real Paper / Folia servers
+
 ## Features
 
 - **Guild Management** — create, disband, member management, role-based permission system
@@ -116,6 +126,7 @@ mvn clean package -pl guild-plugin -am -Pbuild-announcement-module
 | `/guild logs` | `guild.use` | View guild operation logs |
 | `/guild placeholder <player\|guild\|rank>` | `guild.use` | Get placeholders |
 | `/guild time` | `guild.use` | View guild age |
+| `/guild telemetry <accept\|decline\|reset>` | op | Opt in, decline, or reset anonymous bStats for this server |
 | `/guild help` | `guild.use` | Show help |
 
 #### `/guild relation` — Relations
@@ -212,7 +223,28 @@ The `v` prefix is optional and auto-recognized (`v1.6.5` = `1.6.5`). Third-party
 
 ## Telemetry (bStats)
 
-Outbound integrations (version checks, cloud module catalog, bStats) require `operator-capabilities.enabled: true` in `config.yml` (default **false**; console prints a responsibility disclaimer when you enable it). Anonymous metrics use [bStats](https://bstats.org): also set `telemetry.enabled: true`, then operators get a one-time prompt; data is sent only after **Allow** (`telemetry-consent.yml`). Use `/guild telemetry accept`, `decline`, or `reset`.
+Anonymous [bStats](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803) helps us see which Minecraft versions and server software are actually running GuildPlugin. Please enable it on public and test servers when your policy allows.
+
+**What is sent:** server software, Minecraft version, plugin version, online player count, Java/OS basics, and approximate server location.  
+**What is never sent:** player names, UUIDs, chat, guild names, or IP addresses of players.
+
+Telemetry stays **opt-in**. Both config switches default to `false`. Data is uploaded only after an operator accepts.
+
+1. Edit `plugins/GuildPlugin/config.yml`:
+
+```yaml
+operator-capabilities:
+  enabled: true
+telemetry:
+  enabled: true
+  bstats-plugin-id: 31803
+```
+
+2. Run `/guildadmin reload` and read the console responsibility disclaimer.
+3. Join as an OP, click **Allow**, or run `/guild telemetry accept`.
+
+Useful commands: `/guild telemetry accept`, `/guild telemetry decline`, `/guild telemetry reset`.  
+To stop later, set either switch back to `false` or run `/guild telemetry decline`.
 
 ## Links
 
@@ -222,7 +254,7 @@ Outbound integrations (version checks, cloud module catalog, bStats) require `op
 
 ## bStats
 
-[![bStats](https://bstats.org/signatures/bukkit/Guild%20Plugin.svg)](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803) — opt-in only when `telemetry.enabled` is true and an operator accepts the prompt.
+[![bStats](https://bstats.org/signatures/bukkit/Guild%20Plugin.svg)](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803) — please opt in after enabling `operator-capabilities.enabled` and `telemetry.enabled`, then accepting the OP prompt.
 
 ## License
 

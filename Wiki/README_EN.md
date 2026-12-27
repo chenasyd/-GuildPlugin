@@ -2,6 +2,16 @@
 
 A feature-complete Minecraft guild/faction system. Supports Spigot, Paper, Purpur, and Folia.
 
+> **Please enable anonymous telemetry if you can.** bStats only reports server software, versions, and player counts. Player names and chat are never sent. After upgrading to 1.6.8, follow the three-step opt-in under Operator capabilities.
+
+## What's new in 1.6.8
+
+- PlaceholderAPI, permission checks, and guild lookups no longer wait on JDBC on the game thread, fixing the watchdog freeze in #42 / #43
+- First membership load no longer blocks chat, home, warehouse, GUI, or territory actions; players see `general.data-loading` until data is ready
+- Guild list no longer throws NPE when Vault returns a null currency name (#44)
+- Guild API stays `1.6.7`; modules with `guild-api.min: 1.6.3` continue to load
+- Anonymous telemetry stays opt-in. After upgrading, please consider enabling it so compatibility work can follow real Paper / Folia servers
+
 ## Requirements
 
 - Minecraft 1.20.1+
@@ -86,6 +96,7 @@ Module GUIs support image mode (ImagoCore binding), Bedrock Edition forms (Cumul
 | `/guild logs` | `guild.use` | View guild operation logs |
 | `/guild placeholder <player\|guild\|rank>` | `guild.use` | Get placeholders |
 | `/guild time` | `guild.use` | View guild age |
+| `/guild telemetry <accept\|decline\|reset>` | op | Opt in, decline, or reset anonymous bStats for this server |
 | `/guild help` | `guild.use` | Show help |
 
 #### `/guild relation` — Relations
@@ -338,6 +349,30 @@ The update checker queries both GitHub and Modrinth simultaneously. If the local
 | `operator-capabilities.enabled` | **Default `false`.** Master gate for outbound integrations: blocks `/guildadmin update`, `/guildmodule cloud`, automatic `update-check`, and telemetry prompts until enabled. Setting `true` + reload prints a **responsibility disclaimer** to console (server owner assumes compliance / third-party ToS). |
 | `telemetry.enabled` | Effective only when the master gate is `true`; bStats opt-in prompt; upload after **Allow**. `/guild telemetry accept\|decline\|reset`. |
 | `update-check.*` | Effective only when the master gate is `true`; startup/periodic GitHub + Modrinth checks; fork rules via `skip-automatic-for-forks`. |
+
+### Please opt in to telemetry
+
+Public stats: [Guild Plugin on bStats](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803). Enabling telemetry shows which Paper / Folia / Leaf versions are actually in use, so compatibility work can follow real servers.
+
+**Sent:** server software, Minecraft version, plugin version, online player count, Java/OS basics, approximate server location.  
+**Never sent:** player names, UUIDs, chat, guild names, or player IP addresses.
+
+Both switches default to `false`. Data is uploaded only after an operator accepts.
+
+1. Edit `plugins/GuildPlugin/config.yml`:
+
+```yaml
+operator-capabilities:
+  enabled: true
+telemetry:
+  enabled: true
+  bstats-plugin-id: 31803
+```
+
+2. Run `/guildadmin reload` and read the console responsibility disclaimer.
+3. Join as an OP, click **Allow**, or run `/guild telemetry accept`.
+
+Stop later with `/guild telemetry decline`, or set either switch back to `false`.
 
 ## Links
 

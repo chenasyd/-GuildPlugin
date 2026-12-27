@@ -2,6 +2,16 @@
 
 功能完整的 Minecraft 公会/阵营系统插件，支持 Spigot、Paper、Purpur 和 Folia。
 
+> **方便的话请开启匿名遥测。** bStats 只上报服务端软件、版本和在线人数，不会上传玩家名或聊天。升级到 1.6.8 后，请按下方「运营方能力与对外集成」三步自愿开启。
+
+## 1.6.8 更新补充
+
+- PlaceholderAPI、权限检查和公会查询不再在游戏线程等待数据库，修复 #42 / #43 的看门狗卡住
+- 首次加载成员关系时不再阻塞进服后的聊天、家、仓库、GUI 和领地操作，数据未就绪时提示 `general.data-loading`
+- 公会列表在 Vault 货币名为空时不再 NPE（#44）
+- Guild API 仍为 `1.6.7`，声明 `guild-api.min: 1.6.3` 的模块可继续加载
+- 遥测仍为自愿开启。升级后如政策允许，请打开开关并让 OP 选择允许，便于按真实 Paper / Folia 环境做兼容
+
 ## 环境要求
 
 - Minecraft 1.20.1+（Spigot / Paper / Purpur）
@@ -84,6 +94,7 @@
 | `/guild logs` | `guild.use` | 查看公会操作日志 |
 | `/guild placeholder <player\|guild\|rank>` | `guild.use` | 获取占位符信息 |
 | `/guild time` | `guild.use` | 查看公会创建时长 |
+| `/guild telemetry <accept\|decline\|reset>` | op | 允许、拒绝或重置本服匿名 bStats |
 | `/guild help` | `guild.use` | 显示帮助信息 |
 
 #### `/guild relation` 关系子命令
@@ -320,6 +331,30 @@ mvn clean package -pl guild-plugin -Pbuild-announcement-module
 | `operator-capabilities.enabled` | **默认 `false`**。总开关：关闭时禁用 `/guildadmin update`、`/guildmodule cloud`、自动 `update-check` 联网与遥测询问。设为 `true` 并重载后，控制台会打印**责任边界声明**（服主自行承担合规与第三方条款义务）。 |
 | `telemetry.enabled` | 在总开关为 `true` 时生效；OP 进服 bStats **同意**提示；仅「允许」后上报。`/guild telemetry accept\|decline\|reset`。 |
 | `update-check.*` | 在总开关为 `true` 时生效；启动/周期 GitHub + Modrinth 检查。二开版本可配合 `skip-automatic-for-forks`；手动检查见 `/guildadmin update`（亦需总开关）。 |
+
+### 请自愿开启遥测
+
+公开统计页：[Guild Plugin on bStats](https://bstats.org/plugin/bukkit/Guild%20Plugin/31803)。开启后我们能看到真实在用的 Paper / Folia / Leaf 版本，兼容性修复可以跟着实际服务器走。
+
+会上报：服务端软件、Minecraft 版本、插件版本、在线人数、Java/系统概况、服务器大致地区。  
+不会上报：玩家名、UUID、聊天、公会名、玩家 IP。
+
+两项开关默认都是 `false`。只有 OP 选择允许后才会上传。
+
+1. 编辑 `plugins/GuildPlugin/config.yml`：
+
+```yaml
+operator-capabilities:
+  enabled: true
+telemetry:
+  enabled: true
+  bstats-plugin-id: 31803
+```
+
+2. 执行 `/guildadmin reload`，并阅读控制台责任声明。
+3. 用 OP 进服，点击 **允许**，或执行 `/guild telemetry accept`。
+
+之后可用 `/guild telemetry decline` 关闭，或把任一开关改回 `false`。
 
 ## 版本号命名规则
 

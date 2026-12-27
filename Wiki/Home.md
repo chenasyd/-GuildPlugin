@@ -6,7 +6,11 @@ GuildPlugin is a Minecraft guild system plugin providing complete guild manageme
 
 Documentation uses product-facing names only (no internal priority labels such as P0/P1/P2/P3 in user-facing wiki or README).
 
-**Privacy & updates (`config.yml`)**: Outbound features are **off by default** (`operator-capabilities.enabled: false`). Enable only after reading the console disclaimer. Then: bStats opt-in (`telemetry.enabled` + consent), `update-check.*`, `/guildadmin update`, `/guildmodule cloud` (manual download links only).
+**Please enable anonymous telemetry if you can.** bStats reports server software, versions, and player counts only. Player names and chat are never sent. See [User Guide](./README_CN.md) / [Quick Start](./README_EN.md) for the three-step opt-in.
+
+**What's new in 1.6.8**: watchdog-safe PlaceholderAPI and guild lookups (#42 / #43), non-blocking first membership load, guild-list currency NPE fix (#44). Guild API remains `1.6.7`.
+
+**Privacy & updates (`config.yml`)**: Outbound features are **off by default** (`operator-capabilities.enabled: false`). Enable only after reading the console disclaimer. Then: bStats opt-in (`telemetry.enabled` + OP consent), `update-check.*`, `/guildadmin update`, `/guildmodule cloud` (manual download links only).
 
 ## Quick Start
 
